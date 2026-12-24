@@ -29,6 +29,8 @@ A mod has a function `void ModMain()`, which runs before the game's own main fun
 -   **The randomizer still has its own copy.** Until it uses this one, a fault found in one has to be mended in both.
 -   Learned: a new actor needs a few frames, and one or two more after it is released until it runs; asking again meanwhile makes a crowd. The game waits for its saving thread at the
     start, so nothing that needs the screen may hold that thread: `botw::HoldStart` holds the game earlier. Pictures aren't shown there until `requestChangeUseGPU(true)`.
+-   A thread that waits for another must really sleep, `Sleep(1)`, never `Sleep(0)`: the game's threads go before a mod's, so with 0 the other never gets to run, and the game stands
+    still for good.
 -   `base::RedirectFiles` gives the game other files than it asks for, saves included.
 -   Next: calls such as "give an item", moved over from the randomizer one group at a time.
 
