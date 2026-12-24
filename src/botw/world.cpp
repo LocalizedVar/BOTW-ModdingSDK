@@ -54,6 +54,24 @@ void SineCosine(float a, float& s, float& c) {
     c = sign * (1 - q / 2 * (1 - q / 12 * (1 - q / 30 * (1 - q / 56 * (1 - q / 90)))));
 }
 
+base::Hook<bool()> g_StillLoading;
+bool (*g_Wait)() = nullptr;
+bool OnStillLoading() {
+    static bool s_Loaded = false;                          // the game's own answer; it isn't asked twice
+    if (!s_Loaded && g_StillLoading.original()) return true;
+    static bool s_Shown = false;
+    s_Loaded = true;
+    if (!g_Wait()) return false;
+    if (!s_Shown) {                                        // both are things the game does itself a little later
+        s_Shown = true;
+        if (const uintptr_t f = base::Call<uintptr_t()>(game::Framework_instance)()) {
+            base::Call<void(uintptr_t)>(game::Framework_finishStartupLogo)(f);                  // the system takes its launch picture away
+            base::Call<void(uintptr_t, bool)>(game::GameFrameworkNx_requestChangeUseGPU)(f, true);     // so far pictures were drawn, but not shown
+        }
+    }
+    return true;
+}
+
 }  // namespace
 
 Matrix Standing(float x, float y, float z, float turn) {
@@ -66,6 +84,11 @@ void StartWorld() {
     if (g_Calc.original) return;
     g_Calc.Set(game::BaseProcMgr_calc, OnCalc);
     g_LinkMoves.Set(game::Player_updateMtxFromPhysics, OnLinkMoves);
+}
+
+void HoldStart(bool (*wait)()) {
+    g_Wait = wait;
+    g_StillLoading.Set(game::PreInitialize_stillLoading, OnStillLoading);
 }
 
 void OnFrame(void (*f)()) { if (g_Count < kMost) g_Functions[g_Count++] = f; else base::Log("botw::OnFrame: no room"); }

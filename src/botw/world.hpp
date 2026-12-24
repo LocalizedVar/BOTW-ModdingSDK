@@ -17,6 +17,10 @@ Matrix Standing(float x, float y, float z, float turn);    // upright, looking t
 void StartWorld();                                         // in ModMain(), any number of times
 void OnFrame(void (*f)());                                 // once per frame of the game, before its actors move. Up to 8
 
+// Holds the game while it starts, before it looks for save files and shows the title: for as long as `wait` returns true.
+// It is asked once per frame, and pictures are drawn meanwhile, so a mod can show a screen of its own.
+void HoldStart(bool (*wait)());                            // in ModMain()
+
 // Link's place and turn. False while there is no Link: at the title, while loading. He stands still while the game is paused.
 bool Link(Matrix& out);
 bool MoveLink(const Matrix& to);                           // at once, without loading. For short ways and for tests

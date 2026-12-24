@@ -8,13 +8,16 @@ and the build. A mod on top of it doesn't have to know where things are in the g
 | Path | What |
 |---|---|
 | `src/base` | The base. Knows nothing about any one mod |
-| `targets/switch-1.9.0` | Everything that is true for one version of the game only: `game/addresses.hpp`, `game/version.hpp` (how it is recognized), `npdm.py` (what the program may do) |
+| `src/botw` | Calls into the game: a function for every frame, Link's place, which map, puppets (actors a mod steers), where a place is in the picture, holding the game before the title |
+| `src/ui` | Menus: letters from the game's own font, rows, boxes, keyboard. Copied from the randomizer |
+| `src/dev` | Steering by a file, for tests, only with `-DMOD_DEV=1` |
+| `targets/switch-1.9.0` | Everything that is true for one version of the game only: `game/addresses.hpp`, `game/layout.hpp` (inside the game's objects), `game/version.hpp` (how it is recognized), `npdm.py` (what the program may do) |
 | `build_tools/sdk.py` | `build()` makes `subsdk9` and `main.npdm`, `release_name()` and `pack()` make the release |
 | `tests/run.py` | `py -3.12 -I tests/run.py`, must end with ALL OK |
 
 ## Using it
 
-A mod has a function `void ModMain()`, which runs before the game's own main function. BOTW-Multiplayer's `examples/hello` is the smallest whole mod, its `build.py` the smallest build.
+A mod has a function `void ModMain()`, which runs before the game's own main function. BOTW-Multiplayer's `mod/` is one, its `build.py` shows the build.
 
 -   Needs Python 3.12 and devkitA64 in `C:/devkitPro`; the tests need Visual C++.
 -   Another version of the game on the Switch: a new folder in `targets`, and a line in `TARGETS` of `sdk.py`. Offsets inside the game's objects may differ, too.
@@ -24,7 +27,10 @@ A mod has a function `void ModMain()`, which runs before the game's own main fun
 
 -   The base is a copy of `src/base` of BOTW-Randomizer 1.1.1, without what tied it to the randomizer, and with threads (`thread.hpp`) added.
 -   **The randomizer still has its own copy.** Until it uses this one, a fault found in one has to be mended in both.
--   Next: calls such as "give an item" or "where is Link", moved over from the randomizer one group at a time.
+-   Learned: a new actor needs a few frames, and one or two more after it is released until it runs; asking again meanwhile makes a crowd. The game waits for its saving thread at the
+    start, so nothing that needs the screen may hold that thread: `botw::HoldStart` holds the game earlier. Pictures aren't shown there until `requestChangeUseGPU(true)`.
+-   `base::RedirectFiles` gives the game other files than it asks for, saves included.
+-   Next: calls such as "give an item", moved over from the randomizer one group at a time.
 
 ## Names of releases
 
