@@ -23,6 +23,13 @@ uint32_t SetFileSize(FileHandle file, long size);
 uint32_t ReadFile(FileHandle file, long at, void* to, unsigned long size);
 uint32_t WriteFile(FileHandle file, long at, const void* from, unsigned long size, const WriteOption& option);
 uint32_t FlushFile(FileHandle file);
+struct DirectoryHandle { void* directory; };
+enum DirectoryEntryType { kFolder, kFile };
+uint32_t GetEntryType(DirectoryEntryType* out, const char* path);
+uint32_t DeleteFile(const char* path);
+uint32_t OpenDirectory(DirectoryHandle* out, const char* path, int what);
+uint32_t DeleteDirectoryRecursively(const char* path);
+uint32_t CommitSaveData(const char* mount);
 uint32_t MountSdCardForDebug(const char* name);
 
 }  // namespace nn::fs
@@ -37,5 +44,15 @@ bool ReadWhole(const char* path, void* to, size_t most, size_t& size);
 // Creates or replaces the file.
 bool WriteWhole(const char* path, const void* from, size_t size);
 void MakeFolder(const char* path);
+void DeleteFolder(const char* path);                       // with all that is in it
+
+// ---- where the game's own files are ----
+enum class FileUse : uint8_t { Read, Write, Create, Delete, Look, MakeFolder, List };
+// Sees every path the game uses, on the thread that uses it, and may give another one: written to `other`, then true.
+// It may take its time: that thread waits. With paths of our own none of this happens.
+using RedirectFunction = bool (*)(const char* path, FileUse use, char (&other)[128]);
+// Called when the game asks to make its save files final. True: we have taken care, the system's save isn't touched.
+using CommitFunction = bool (*)();
+void RedirectFiles(RedirectFunction redirect, CommitFunction commit);          // before the game's main function
 
 }  // namespace base

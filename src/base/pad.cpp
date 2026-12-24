@@ -31,7 +31,7 @@ uint64_t g_Buttons = 0, g_Stick = 0;           // the stick: x and y in one, so 
 unsigned g_AllFor = 0;
 uint64_t g_HideMask = 0, g_PressMask = 0;
 unsigned g_HideFor = 0, g_PressFor = 0;
-#if SELF_TEST
+#if MOD_DEV
 uint64_t g_PretendButtons = 0, g_PretendStick = 0;
 #endif
 
@@ -45,7 +45,7 @@ uint64_t Pack(int32_t x, int32_t y) { return static_cast<uint64_t>(static_cast<u
 void Pass(State* states, int count, uint32_t id) {
     constexpr uint32_t kFirstPlayer = 0, kHandheld = 0x20, kConnected = 1;
     if (count <= 0 || (id != kFirstPlayer && id != kHandheld) || !(states[0].attributes & kConnected)) return;
-#if SELF_TEST
+#if MOD_DEV
     if (const uint64_t b = Get(g_PretendButtons), s = Get(g_PretendStick); b || s) {
         for (int i = 0; i < count; ++i) {
             states[i].buttons |= b;
@@ -95,7 +95,7 @@ void Hide(uint64_t buttons, unsigned polls) { Put(g_HideMask, buttons); Put(g_Hi
 void Press(uint64_t buttons, unsigned polls) { Put(g_PressMask, buttons); Put(g_PressFor, polls); }
 void StopPressing() { Put(g_PressFor, 0u); }
 
-#if SELF_TEST
+#if MOD_DEV
 void Pretend(uint64_t buttons, float x, float y) {
     Put(g_PretendButtons, buttons);
     Put(g_PretendStick, x || y ? Pack(static_cast<int32_t>(x * 32767), static_cast<int32_t>(y * 32767)) : 0);

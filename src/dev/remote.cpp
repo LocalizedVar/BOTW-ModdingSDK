@@ -1,0 +1,61 @@
+#if MOD_DEV
+#include "remote.hpp"
+#include "base/files.hpp"
+#include "base/log.hpp"
+#include "base/pad.hpp"
+#include "base/screen.hpp"
+#include "botw/world.hpp"
+
+namespace dev {
+namespace {
+
+int g_Warp[4] = {};                                        // its number (from 1), then the place
+int g_Done = 0;
+
+// The buttons as a hexadecimal mask, the left stick from -100 to 100, then a warp.
+void Read(base::screen::Size) {
+    static unsigned s_Pictures = 0;
+    if (++s_Pictures % 2) return;
+    if (s_Pictures == 240) base::Log("frame 240");
+    char text[64] = {};
+    size_t n = 0;
+    if (!base::ReadWhole("sd:/autopilot.txt", text, sizeof(text) - 1, n) || !n) return;
+    const char* c = text;
+    uint64_t mask = 0;
+    for (;; ++c) {
+        if (*c >= '0' && *c <= '9') mask = mask * 16 + static_cast<unsigned>(*c - '0');
+        else if (*c >= 'a' && *c <= 'f') mask = mask * 16 + static_cast<unsigned>(*c - 'a' + 10);
+        else break;
+    }
+    int v[6] = {};
+    for (int& x : v) {
+        while (*c == ' ') ++c;
+        const bool minus = *c == '-';
+        if (minus) ++c;
+        while (*c >= '0' && *c <= '9') x = x * 10 + (*c++ - '0');
+        if (minus) x = -x;
+    }
+    base::pad::Pretend(mask, static_cast<float>(v[0]) / 100.0f, static_cast<float>(v[1]) / 100.0f);
+    for (int i = 0; i < 4; ++i) g_Warp[i] = v[2 + i];
+}
+
+void Warp() {
+    static bool s_There = false;
+    if (botw::Matrix at; !s_There && botw::Link(at)) { s_There = true; base::Log("Link is there: %f %f %f in %s", at.X(), at.Y(), at.Z(), botw::MapName()); }
+    if (!g_Warp[0] || g_Warp[0] == g_Done) return;
+    const float x = static_cast<float>(g_Warp[1]), y = static_cast<float>(g_Warp[2]), z = static_cast<float>(g_Warp[3]);
+    if (botw::MoveLink(botw::Standing(x, y, z, 0))) { g_Done = g_Warp[0]; base::Log("remote: Link moved to %d %d %d", g_Warp[1], g_Warp[2], g_Warp[3]); }
+}
+
+}  // namespace
+
+void StartRemote() {
+    base::pad::Start();
+    base::screen::Start();
+    base::screen::OnFrame(Read);
+    botw::StartWorld();
+    botw::OnFrame(Warp);
+}
+
+}  // namespace dev
+#endif

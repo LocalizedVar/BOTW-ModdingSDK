@@ -116,12 +116,31 @@ inline constexpr uint32_t EventMetadata_setNames = 0x1112794;                   
 inline constexpr uint32_t EventMetadata_destruct = 0x11128b4;                                               // evt::Metadata::~Metadata()
 inline constexpr uint32_t TriggerParam_findS32 = 0x1137010;                                                 // place of a number in a gdt::TriggerParam, by name
 inline constexpr uint32_t countGoodsForSale = 0x1210890;                                                    // how many of a thing are linked to the seller
+inline constexpr uint32_t CameraMgr_getLookAtCamera = 0x10ed800;                                            // CameraMgr: the camera the picture is drawn with
+inline constexpr uint32_t CameraMgr_getProjection = 0x10ed830;                                              // CameraMgr: its projection
+inline constexpr uint32_t InstParamPack_clear = 0x112615c;                                                  // act::InstParamPack::Buffer::clear
+inline constexpr uint32_t InstParamPack_add = 0x1126168;                                                    // act::InstParamPack::Buffer::add(data, name, size, type)
+inline constexpr uint32_t ASList_setASByName = 0x149f9f8;                                                   // as::ASList: starts an animation by name
+inline constexpr uint32_t BaseProc_deleteLater = 0x1514bac;                                                 // act::BaseProc::deleteLater(reason)
+inline constexpr uint32_t BaseProcHandle_hasFailed = 0x1516840;                                             // act::BaseProcHandle::hasProcCreationFailed
+inline constexpr uint32_t BaseProcHandle_deleteProc = 0x1516908;                                            // act::BaseProcHandle::deleteProc
+inline constexpr uint32_t BaseProcHandle_releaseAndWake = 0x1516b74;                                        // act::BaseProcHandle::releaseAndWakeProc
+inline constexpr uint32_t BaseProcLink_hasProc = 0x1517e0c;                                                 // act::BaseProcLink::hasProc
+inline constexpr uint32_t BaseProcLink_acquire = 0x1517e60;                                                 // act::BaseProcLink::acquire(proc, bool)
+inline constexpr uint32_t BaseProcLink_reset = 0x1517f8c;                                                   // act::BaseProcLink::reset
+inline constexpr uint32_t BaseProcMgr_calc = 0x15195f0;                                                     // act::BaseProcMgr::calc: once a frame, before the actors
+inline constexpr uint32_t ActorCreator_requestCreateActor = 0x1535b10;                                      // act::ActorCreator::requestCreateActor
 // Places a function is called from
 inline constexpr uint32_t return_isShieldEquipped_pickUp = 0x0cd8c9c;                                       // return address: caller of isShieldEquipped while picking up a shield
 inline constexpr uint32_t return_isShieldEquipped_second = 0x0cded40;                                       // return address: second such caller
 inline constexpr uint32_t return_ScreenMessageGet_onOpenStart = 0x0e2a3d4;                                  // return address inside ScreenMessageGet::onOpenStart
 
 // Pointers to the instances of the game's classes
+inline constexpr uint32_t var_ActorCreator = 0x1e95430;                                                     // act::ActorCreator instance pointer
+inline constexpr uint32_t var_ActorHeaps = 0x1e14cd8;                                                       // object with the heap for new actors at +0x28
+inline constexpr uint32_t var_CameraMgr = 0x1e39d10;                                                        // CameraMgr instance pointer
+inline constexpr uint32_t text_CurrentMapType = 0x1dae3a0;                                                  // StageInfo: the SafeString with the map's type
+inline constexpr uint32_t text_CurrentMapName = 0x1dae3d8;                                                  // StageInfo: the SafeString with the map's name
 inline constexpr uint32_t var_PlayerInfo = 0x1e13ed0;                                                       // act::PlayerInfo instance pointer
 inline constexpr uint32_t var_MapData = 0x1e17ef8;                                                          // ui map data instance pointer (stamps)
 inline constexpr uint32_t var_PauseMenuDataMgr = 0x1e18570;                                                 // ui::PauseMenuDataMgr instance pointer
@@ -132,12 +151,19 @@ inline constexpr uint32_t var_UiSoundMgr = 0x1e95920;                           
 
 // Places holding the address of such a pointer, of a function pointer, or of a table
 inline constexpr uint32_t slot_SafeStringVtable = 0x1d66260;                                                // GOT: vtable for sead::SafeStringBase<char>
+inline constexpr uint32_t slot_InstParamPackVtable = 0x1d664b0;                                             // GOT: vtable of act::InstParamPack
 inline constexpr uint32_t slot_InfoData = 0x1d66570;                                                        // GOT slot: act::InfoData instance
 inline constexpr uint32_t slot_AocManager = 0x1d6a2a0;                                                      // GOT slot: aoc::Manager instance (DLC version at +0xd8)
 inline constexpr uint32_t slot_GraphicsNvn = 0x1d6c3c0;                                                     // GraphicsNvn instance slot
 inline constexpr uint32_t slot_nvnCommandBufferEndRecording = 0x1d6d828;                                    // nvnCommandBufferEndRecording
 
 // Where `main` keeps the addresses of functions it imports from the SDK
+inline constexpr uint32_t slot_GetEntryType = 0x1d78430;                                                    // _ZN2nn2fs12GetEntryTypeEPNS0_18DirectoryEntryTypeEPKc
+inline constexpr uint32_t slot_CreateFile = 0x1d78438;                                                      // _ZN2nn2fs10CreateFileEPKcl
+inline constexpr uint32_t slot_DeleteFile = 0x1d78460;                                                      // _ZN2nn2fs10DeleteFileEPKc
+inline constexpr uint32_t slot_OpenDirectory = 0x1d78480;                                                   // _ZN2nn2fs13OpenDirectoryEPNS0_15DirectoryHandleEPKci
+inline constexpr uint32_t slot_CreateDirectory = 0x1d78498;                                                 // _ZN2nn2fs15CreateDirectoryEPKc
+inline constexpr uint32_t slot_CommitSaveData = 0x1d784a0;                                                  // _ZN2nn2fs14CommitSaveDataEPKc
 inline constexpr uint32_t slot_OpenFile = 0x1d78440;                                                        // _ZN2nn2fs8OpenFileEPNS0_10FileHandleEPKci
 inline constexpr uint32_t slot_GetNpadStates_handheld = 0x1d78670;                                          // _ZN2nn3hid13GetNpadStatesEPNS0_17NpadHandheldStateEiRKj
 inline constexpr uint32_t slot_GetNpadStates_joyDual = 0x1d78650;                                           // _ZN2nn3hid13GetNpadStatesEPNS0_16NpadJoyDualStateEiRKj

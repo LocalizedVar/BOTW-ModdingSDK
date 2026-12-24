@@ -8,6 +8,15 @@ namespace {
 
 uint32_t g_State = 0;                          // 0 not yet, 1 being mounted, 2 ready, 3 no SD card
 
+RedirectFunction g_Redirect = nullptr;
+CommitFunction g_Commit = nullptr;
+
+struct Path {                                  // the one the game gave, or ours instead
+    const char* path;
+    char other[128];
+    Path(const char* p, FileUse use) : path(p) { if (g_Redirect && g_Redirect(p, use, other)) path = other; }
+};
+
 // The game's own OpenFile goes through here, and through nothing but the first call's work.
 uint32_t OnGameOpensFile(nn::fs::FileHandle* out, const char* path, int mode) {
     uint32_t no = 0;
@@ -17,8 +26,16 @@ uint32_t OnGameOpensFile(nn::fs::FileHandle* out, const char* path, int mode) {
         Log("SD card %s (%x), the game's first file is %s", rc ? "NOT mounted" : "mounted", rc, path);
         __atomic_store_n(&g_State, rc ? 3u : 2u, __ATOMIC_RELEASE);
     }
-    return nn::fs::OpenFile(out, path, mode);
+    const Path p(path, mode & nn::fs::kOpenWrite ? FileUse::Write : FileUse::Read);
+    return nn::fs::OpenFile(out, p.path, mode);
 }
+
+uint32_t OnGetEntryType(nn::fs::DirectoryEntryType* out, const char* path) { return nn::fs::GetEntryType(out, Path(path, FileUse::Look).path); }
+uint32_t OnCreateFile(const char* path, long size) { return nn::fs::CreateFile(Path(path, FileUse::Create).path, size); }
+uint32_t OnDeleteFile(const char* path) { return nn::fs::DeleteFile(Path(path, FileUse::Delete).path); }
+uint32_t OnCreateDirectory(const char* path) { return nn::fs::CreateDirectory(Path(path, FileUse::MakeFolder).path); }
+uint32_t OnOpenDirectory(nn::fs::DirectoryHandle* out, const char* path, int what) { return nn::fs::OpenDirectory(out, Path(path, FileUse::List).path, what); }
+uint32_t OnCommit(const char* mount) { return g_Commit() ? 0 : nn::fs::CommitSaveData(mount); }
 
 bool Allowed(const char* path) {
     const bool sd = path[0] == 's' && path[1] == 'd' && path[2] == ':';
@@ -29,6 +46,16 @@ bool Allowed(const char* path) {
 }  // namespace
 
 void StartFiles() { ReplaceImport(game::slot_OpenFile, OnGameOpensFile); }
+void RedirectFiles(RedirectFunction redirect, CommitFunction commit) {
+    g_Redirect = redirect;
+    g_Commit = commit;
+    ReplaceImport(game::slot_GetEntryType, OnGetEntryType);
+    ReplaceImport(game::slot_CreateFile, OnCreateFile);
+    ReplaceImport(game::slot_DeleteFile, OnDeleteFile);
+    ReplaceImport(game::slot_CreateDirectory, OnCreateDirectory);
+    ReplaceImport(game::slot_OpenDirectory, OnOpenDirectory);
+    ReplaceImport(game::slot_CommitSaveData, OnCommit);
+}
 bool FilesReady() { return __atomic_load_n(&g_State, __ATOMIC_ACQUIRE) == 2; }
 
 bool ReadWhole(const char* path, void* to, size_t most, size_t& size) {
@@ -62,5 +89,7 @@ bool WriteWhole(const char* path, const void* from, size_t size) {
 void MakeFolder(const char* path) {
     if (Allowed(path)) nn::fs::CreateDirectory(path);          // fails if it is there already: fine
 }
+
+void DeleteFolder(const char* path) { if (Allowed(path)) nn::fs::DeleteDirectoryRecursively(path); }
 
 }  // namespace base

@@ -1,0 +1,121 @@
+#include "world.hpp"
+#include <initializer_list>
+#include "base/hook.hpp"
+#include "base/log.hpp"
+#include "base/system.hpp"
+#include "game/addresses.hpp"
+#include "game/layout.hpp"
+#include "text.hpp"
+
+namespace botw {
+namespace {
+
+constexpr unsigned kMost = 8;
+void (*g_Functions[kMost])() = {};
+unsigned g_Count = 0;
+
+base::Hook<void(void*)> g_Calc;
+base::Hook<void(uintptr_t)> g_LinkMoves;
+uintptr_t g_Link = 0;
+uint64_t g_LinkSeen = 0;
+Matrix g_LinkAt{};
+
+void OnCalc(void* manager) {
+    for (unsigned i = 0; i < g_Count; ++i) g_Functions[i]();
+    g_Calc.original(manager);
+}
+
+void OnLinkMoves(uintptr_t player) {
+    g_LinkMoves.original(player);
+    if (!player) return;
+    g_LinkAt = *reinterpret_cast<const Matrix*>(player + game::Actor_matrix);
+    g_Link = player;
+    __atomic_store_n(&g_LinkSeen, base::Ticks(), __ATOMIC_RELEASE);
+}
+
+bool Sane(const Matrix& at) {
+    for (float v : {at.X(), at.Y(), at.Z()}) if (!(v > -20000.0f && v < 20000.0f)) return false;
+    return true;
+}
+
+// The hook on Link stops being called while he is away and while the game is paused.
+bool LinkSeen() { const uint64_t t = __atomic_load_n(&g_LinkSeen, __ATOMIC_ACQUIRE); return t && base::Ticks() - t < base::kTicksPerSecond / 4; }
+
+// Sine and cosine; no maths library is linked.
+void SineCosine(float a, float& s, float& c) {
+    constexpr float kPi = 3.14159265f;
+    a -= static_cast<float>(static_cast<int>(a / (2 * kPi))) * 2 * kPi;
+    if (a > kPi) a -= 2 * kPi;
+    if (a < -kPi) a += 2 * kPi;
+    float sign = 1;
+    if (a > kPi / 2) { a = kPi - a; sign = -1; } else if (a < -kPi / 2) { a = -kPi - a; sign = -1; }
+    const float q = a * a;
+    s = a * (1 - q / 6 * (1 - q / 20 * (1 - q / 42 * (1 - q / 72))));
+    c = sign * (1 - q / 2 * (1 - q / 12 * (1 - q / 30 * (1 - q / 56 * (1 - q / 90)))));
+}
+
+}  // namespace
+
+Matrix Standing(float x, float y, float z, float turn) {
+    float s, c;
+    SineCosine(turn, s, c);
+    return {{{c, 0, s, x}, {0, 1, 0, y}, {-s, 0, c, z}}};
+}
+
+void StartWorld() {
+    if (g_Calc.original) return;
+    g_Calc.Set(game::BaseProcMgr_calc, OnCalc);
+    g_LinkMoves.Set(game::Player_updateMtxFromPhysics, OnLinkMoves);
+}
+
+void OnFrame(void (*f)()) { if (g_Count < kMost) g_Functions[g_Count++] = f; else base::Log("botw::OnFrame: no room"); }
+
+bool Link(Matrix& out) {
+    if (!LinkSeen() || !Sane(g_LinkAt)) return false;
+    out = g_LinkAt;
+    return true;
+}
+
+bool MoveLink(const Matrix& to) {
+    if (!LinkSeen()) return false;
+    base::Call<void(uintptr_t, const Matrix*, bool, bool)>(game::Player_setMtx)(g_Link, &to, true, true);
+    return true;
+}
+
+float TurnOf(const Matrix& m) {
+    constexpr float kPi = 3.14159265f;
+    const float s = m.m[0][2], c = m.m[2][2], as = s < 0 ? -s : s, ac = c < 0 ? -c : c;
+    if (!(as + ac > 0.0001f)) return 0;
+    const float q = as < ac ? as / ac : ac / as, k = q * q;     // the arc tangent of 0 to 1, right to 0.001
+    float a = q * (0.99921f + k * (-0.32117f + k * (0.14626f - k * 0.03899f)));
+    if (as >= ac) a = kPi / 2 - a;
+    if (c < 0) a = kPi - a;
+    return s < 0 ? -a : a;
+}
+
+const char* MapType() {
+    const char* s = base::Variable<Text>(game::text_CurrentMapType).characters;
+    return s ? s : "";
+}
+
+const char* MapName() {
+    const char* s = base::Variable<Text>(game::text_CurrentMapName).characters;
+    return s ? s : "";
+}
+
+bool InPicture(float x, float y, float z, float& across, float& up, float& metres) {
+    const uintptr_t mgr = base::Variable<uintptr_t>(game::var_CameraMgr);
+    const uintptr_t camera = mgr ? base::Call<uintptr_t(uintptr_t)>(game::CameraMgr_getLookAtCamera)(mgr) : 0;
+    const uintptr_t projection = mgr ? base::Call<uintptr_t(uintptr_t)>(game::CameraMgr_getProjection)(mgr) : 0;
+    if (!camera || !projection) return false;
+    const float* v = reinterpret_cast<const float*>(camera + game::Camera_view);
+    const float* p = reinterpret_cast<const float*>(projection + game::Projection_matrix);
+    const float cx = v[0] * x + v[1] * y + v[2] * z + v[3], cy = v[4] * x + v[5] * y + v[6] * z + v[7];
+    metres = -(v[8] * x + v[9] * y + v[10] * z + v[11]);
+    if (!(metres > 0.3f)) return false;
+    across = p[0] * cx / metres;
+    up = p[5] * cy / metres;
+    return true;
+}
+
+}  // namespace botw

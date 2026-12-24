@@ -22,7 +22,7 @@ void Hide(uint64_t buttons, unsigned polls);
 void Press(uint64_t buttons, unsigned polls);
 void StopPressing();
 
-#if SELF_TEST
+#if MOD_DEV
 void Pretend(uint64_t buttons, float x, float y);    // as if the player did this
 #endif
 
