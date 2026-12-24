@@ -1,0 +1,92 @@
+"""Builds a mod on this SDK. A mod's own build script does:
+
+    sys.path.insert(0, os.path.join(SDK, 'build_tools'))
+    import sdk
+    sdk.build(out='build/hello', name='Multiplayer', sources=['examples/hello', 'client'], include=['.'])
+
+out/exefs then holds subsdk9 and main.npdm. Needs devkitA64 (only its compiler, linker and headers)
+in C:/devkitPro or $DEVKITPRO_WIN.
+"""
+import hashlib
+import importlib.util
+import os
+import subprocess
+import sys
+import zipfile
+from concurrent.futures import ThreadPoolExecutor
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+import nso  # noqa: E402
+
+TARGETS = {'switch-1.9.0': ('SWITCH', '1.9.0')}       # folder in targets/: platform and game version in a release's name
+GCC = os.path.join(os.environ.get('DEVKITPRO_WIN', 'C:/devkitPro'), 'devkitA64', 'bin', 'aarch64-none-elf-g++')
+MACHINE = ['-march=armv8-a+crc', '-mtune=cortex-a57', '-fPIC', '-mtp=tpidrro_el0']
+CODE = ['-std=gnu++20', '-O2', '-g0', '-fvisibility=hidden', '-fvisibility-inlines-hidden', '-ffunction-sections', '-fdata-sections',
+        '-fno-exceptions', '-fno-rtti', '-fno-threadsafe-statics', '-fno-asynchronous-unwind-tables', '-fno-unwind-tables',
+        '-fno-math-errno', '-fno-strict-aliasing', '-fno-tree-loop-distribute-patterns', '-Wall', '-Wextra', '-Wno-unused-parameter',
+        '-DSWITCH_BUILD=1']
+LINK = ['-shared', '-nostdlib', '-Wl,-Bsymbolic,-z,now,-z,text,-z,norelro,-z,max-page-size=4096,--gc-sections,--hash-style=both,'
+        '-init=ModuleStart,--no-dynamic-linker,--no-warn-rwx-segments', '-T', os.path.join(HERE, 'module.ld'),
+        '-Wl,--version-script=' + os.path.join(HERE, 'exports.txt')]
+
+
+def files_in(folders, ends):
+    return [os.path.join(d, f) for folder in folders for d, _, names in sorted(os.walk(folder)) for f in sorted(names) if f.endswith(ends)]
+
+
+def build(out, name, sources, include=(), defines=(), target='switch-1.9.0'):
+    """name: in front of the mod's lines in the log. sources: folders. True if all went well."""
+    spec = importlib.util.spec_from_file_location('npdm', os.path.join(ROOT, 'targets', target, 'npdm.py'))
+    npdm = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(npdm)
+    out = os.path.abspath(out)
+    os.makedirs(os.path.join(out, 'obj'), exist_ok=True)
+    os.makedirs(os.path.join(out, 'exefs'), exist_ok=True)
+    folders = [os.path.join(ROOT, 'src'), *map(os.path.abspath, sources)]
+    # Tells one build from the next; the same sources always give the same.
+    seen = hashlib.sha256()
+    for f in files_in(folders + [os.path.join(ROOT, 'targets', target)], ('.cpp', '.hpp', '.S')):
+        seen.update(os.path.basename(f).encode() + open(f, 'rb').read())
+    names = [f'-DMOD_NAME="{name}"', f'-DMOD_MODULE="{name.lower()}"', f'-DBUILD_ID=0x{seen.hexdigest()[:8]}u', *defines]
+    paths = [a for p in (os.path.join(ROOT, 'src'), os.path.join(ROOT, 'targets', target), *map(os.path.abspath, include)) for a in ('-I', p)]
+
+    def compile_one(job):
+        i, path = job
+        obj = os.path.join(out, 'obj', f'{i}_{os.path.basename(path)}.o')
+        r = subprocess.run([GCC, *MACHINE, *([] if path.endswith('.S') else CODE), *names, *paths, '-c', path, '-o', obj], capture_output=True, text=True)
+        return r.returncode, r.stderr, obj
+
+    with ThreadPoolExecutor(os.cpu_count()) as ex:
+        done = list(ex.map(compile_one, enumerate(files_in(folders, ('.cpp', '.S')))))
+    for _, text, _ in done:
+        if text:
+            print(text)
+    if any(rc for rc, _, _ in done):
+        return False
+    elf = os.path.join(out, 'mod.elf')
+    r = subprocess.run([GCC, *LINK, *[o for _, _, o in done], '-lgcc', '-Wl,-Map=' + os.path.join(out, 'mod.map'), '-o', elf], capture_output=True, text=True)
+    if r.stderr:
+        print(r.stderr)
+    if r.returncode:
+        return False
+    module = nso.make(open(elf, 'rb').read())
+    open(os.path.join(out, 'exefs', 'subsdk9'), 'wb').write(module)
+    open(os.path.join(out, 'exefs', 'main.npdm'), 'wb').write(npdm.make('BOTW ' + name))
+    print(f'{name}: subsdk9 {len(module)} bytes')
+    return True
+
+
+def release_name(project, version, target='switch-1.9.0', runs_on='EMU'):
+    """[Project]-[Project version]-[Platform]-[BOTW version]-EMU"""
+    return '-'.join((project, version, *TARGETS[target], runs_on))
+
+
+def pack(out, folder, project, version, target='switch-1.9.0'):
+    """Puts out/exefs into a release zip next to it, as `folder`/exefs. Returns its path."""
+    path = os.path.join(os.path.abspath(out), release_name(project, version, target) + '.zip')
+    with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as z:
+        for f in ('subsdk9', 'main.npdm'):
+            z.write(os.path.join(out, 'exefs', f), f'{folder}/exefs/{f}')
+    return path
