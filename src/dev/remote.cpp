@@ -9,8 +9,8 @@
 namespace dev {
 namespace {
 
-int g_Warp[4] = {};                                        // its number (from 1), then the place
-int g_Done = 0;
+float g_Warp[5] = {};                                      // its number (from 1), then the place, and where to look, in degrees
+float g_Done = 0;
 
 // The buttons as a hexadecimal mask, the left stick from -100 to 100, then a warp.
 void Read(base::screen::Size) {
@@ -27,24 +27,24 @@ void Read(base::screen::Size) {
         else if (*c >= 'a' && *c <= 'f') mask = mask * 16 + static_cast<unsigned>(*c - 'a' + 10);
         else break;
     }
-    int v[6] = {};
-    for (int& x : v) {
+    float v[7] = {};
+    for (float& x : v) {
         while (*c == ' ') ++c;
         const bool minus = *c == '-';
         if (minus) ++c;
-        while (*c >= '0' && *c <= '9') x = x * 10 + (*c++ - '0');
+        while (*c >= '0' && *c <= '9') x = x * 10 + static_cast<float>(*c++ - '0');
+        if (*c == '.') { ++c; for (float k = 0.1f; *c >= '0' && *c <= '9'; k *= 0.1f) x += k * static_cast<float>(*c++ - '0'); }
         if (minus) x = -x;
     }
-    base::pad::Pretend(mask, static_cast<float>(v[0]) / 100.0f, static_cast<float>(v[1]) / 100.0f);
-    for (int i = 0; i < 4; ++i) g_Warp[i] = v[2 + i];
+    base::pad::Pretend(mask, v[0] / 100, v[1] / 100);
+    for (int i = 0; i < 5; ++i) g_Warp[i] = v[2 + i];
 }
 
 void Warp() {
     static bool s_There = false;
     if (botw::Matrix at; !s_There && botw::Link(at)) { s_There = true; base::Log("Link is there: %f %f %f in %s", at.X(), at.Y(), at.Z(), botw::MapName()); }
-    if (!g_Warp[0] || g_Warp[0] == g_Done) return;
-    const float x = static_cast<float>(g_Warp[1]), y = static_cast<float>(g_Warp[2]), z = static_cast<float>(g_Warp[3]);
-    if (botw::MoveLink(botw::Standing(x, y, z, 0))) { g_Done = g_Warp[0]; base::Log("remote: Link moved to %d %d %d", g_Warp[1], g_Warp[2], g_Warp[3]); }
+    if (g_Warp[0] == 0 || g_Warp[0] == g_Done) return;
+    if (botw::MoveLink(botw::Standing(g_Warp[1], g_Warp[2], g_Warp[3], g_Warp[4] * 0.01745329f))) { g_Done = g_Warp[0]; base::Log("remote: Link moved to %f %f %f", g_Warp[1], g_Warp[2], g_Warp[3]); }
 }
 
 }  // namespace

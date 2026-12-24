@@ -1,0 +1,273 @@
+#include "link_twin.hpp"
+#include "base/game_module.hpp"
+#include "base/hook.hpp"
+#include "base/log.hpp"
+#include "game/addresses.hpp"
+#include "game/layout.hpp"
+
+namespace botw {
+namespace {
+
+constexpr unsigned kMost = 32;
+LinkTwin* g_Twins[kMost];                                  // all that were ever made
+
+template <class T> T& Field(uintptr_t object, uint32_t at) { return *reinterpret_cast<T*>(object + at); }
+// A function from an object's table.
+template <class S> S* Method(uintptr_t object, uint32_t at) { return reinterpret_cast<S*>(Field<uintptr_t>(Field<uintptr_t>(object, 0), at)); }
+
+struct Factors { float x, y, z; };
+
+uintptr_t SkeletonOf(uintptr_t actor) {
+    const uintptr_t model = Field<uintptr_t>(actor, game::Actor_model), units = model ? Field<uintptr_t>(model, game::Model_units) : 0;
+    const uintptr_t first = units ? Field<uintptr_t>(units, 0) : 0, unit = first ? Field<uintptr_t>(first, 0) : 0;
+    return unit && Method<int(uintptr_t)>(unit, game::ModelUnit_getBoneCount)(unit) == kLinkBones ? unit : 0;
+}
+void GetBone(uintptr_t unit, int bone, Matrix& m, Factors& f) { Method<void(uintptr_t, Matrix*, Factors*, int)>(unit, game::ModelUnit_getBone)(unit, &m, &f, bone); }
+void SetBone(uintptr_t unit, int bone, const Matrix& m, const Factors& f) { Method<void(uintptr_t, const Matrix*, const Factors*, int)>(unit, game::ModelUnit_setBone)(unit, &m, &f, bone); }
+
+uintptr_t WeaponsOf(uintptr_t actor) { return Method<uintptr_t(uintptr_t)>(actor, game::Actor_getWeapons)(actor); }
+uintptr_t WeaponIn(uintptr_t slots, int i) { return base::Call<uintptr_t(uintptr_t)>(game::ActorLink_getWeapon)(slots + game::WeaponSlots_link + game::WeaponSlots_stride * static_cast<unsigned>(i)); }
+uint8_t& PutAway(uintptr_t slots, int i) { return Field<uint8_t>(slots, game::WeaponSlots_putAway + game::WeaponSlots_stride * static_cast<unsigned>(i)); }
+
+struct ProcLink { uintptr_t data; int32_t id; bool counted; };             // act::BaseProcLink
+struct ProcHandle { uintptr_t unit; bool failed; };                       // act::BaseProcHandle
+uintptr_t Linked(const ProcLink& l) {
+    return l.data && base::Call<bool(const ProcLink*)>(game::BaseProcLink_hasProc)(&l) ? Field<uintptr_t>(l.data, game::BaseProcLinkData_proc) : 0;
+}
+ProcLink& ClothLink(uintptr_t clothes, int i) { return Field<ProcLink>(clothes, game::PlayerArmors_links + sizeof(ProcLink) * static_cast<unsigned>(i)); }
+
+template <size_t N> void Copy(char (&to)[N], const char* from) { size_t i = 0; for (; from && from[i] && i + 1 < N; ++i) to[i] = from[i]; to[i] = 0; }
+bool Equal(const char* a, const char* b) { for (; *a && *a == *b; ++a, ++b) {} return *a == *b; }
+
+}  // namespace
+
+bool Same(const Look& a, const Look& b) {
+    for (int i = 0; i < Look::kClothes; ++i) if (a.dye[i] != b.dye[i] || !Equal(a.clothes[i], b.clothes[i])) return false;
+    for (int i = 0; i < Look::kWeapons; ++i) if (!Equal(a.weapon[i], b.weapon[i])) return false;
+    return true;
+}
+
+// ---- the real Link ---------------------------------------------------------
+
+bool LinkLook(Look& out) {
+    const uintptr_t link = LinkActor(), clothes = link ? Method<uintptr_t(uintptr_t)>(link, game::Actor_getArmors)(link) : 0, slots = link ? WeaponsOf(link) : 0;
+    if (!clothes || !slots) return false;
+    out = {};
+    for (int i = 0; i < Look::kClothes; ++i) {
+        const uintptr_t a = Linked(ClothLink(clothes, i));
+        out.dye[i] = 255;
+        if (!a) continue;
+        Copy(out.clothes[i], Field<const char*>(a, game::Actor_name));
+        out.dye[i] = static_cast<uint8_t>(Field<int>(a, game::ArmorBase_dye));
+    }
+    for (int i = 0; i < Look::kWeapons; ++i) if (const uintptr_t w = WeaponIn(slots, i)) Copy(out.weapon[i], Field<const char*>(w, game::Actor_name));
+    return true;
+}
+
+bool LinkPose(Pose& out) {
+    Matrix at;
+    const uintptr_t link = LinkActor(), unit = link ? SkeletonOf(link) : 0, slots = link ? WeaponsOf(link) : 0;
+    if (!unit || !slots || !botw::Link(at)) return false;
+    out.body = pose::FromMatrix(at.m);
+    Matrix m;
+    Factors f;
+    for (size_t i = 0; i < kTurningCount; ++i) { GetBone(unit, kTurning[i], m, f); out.turn[i] = pose::FromMatrix(m.m); }
+    for (size_t i = 0; i < kShiftingCount; ++i) { GetBone(unit, kShifting[i], m, f); out.shift[i] = {m.X(), m.Y(), m.Z()}; }
+    out.inHand = 0;
+    for (int i = 0; i < Look::kWeapons; ++i) if (WeaponIn(slots, i) && !PutAway(slots, i)) out.inHand |= static_cast<uint8_t>(1 << i);
+    return true;
+}
+
+// ---- what the game asks him ------------------------------------------------
+
+struct TwinHooks {
+    static LinkTwin* Of(uintptr_t actor) {
+        if (actor) for (LinkTwin* t : g_Twins) if (t && t->m_Actor == actor) return t;
+        return nullptr;
+    }
+
+    // In place of the game's functions, in a table of functions only the twins use.
+    static uintptr_t GetClothes(uintptr_t actor) { LinkTwin* t = Of(actor); return t ? reinterpret_cast<uintptr_t>(t->m_Clothes) : 0; }
+    static void AfterPose(uintptr_t) {}
+    static void ControlBones(uintptr_t actor) {
+        const LinkTwin* t = Of(actor);
+        const uintptr_t unit = t && t->m_Posed ? SkeletonOf(actor) : 0;
+        if (!unit) return;
+        Matrix m;
+        Factors f;
+        for (size_t i = 0; i < kTurningCount; ++i) { GetBone(unit, kTurning[i], m, f); pose::ToMatrix(t->m_Pose.turn[i], m.m); SetBone(unit, kTurning[i], m, f); }
+        for (size_t i = 0; i < kShiftingCount; ++i) {
+            GetBone(unit, kShifting[i], m, f);
+            const Shift& s = t->m_Pose.shift[i];
+            m.m[0][3] = s.x; m.m[1][3] = s.y; m.m[2][3] = s.z;
+            SetBone(unit, kShifting[i], m, f);
+        }
+    }
+
+    // The game shows clothes of the Link in the inventory only there.
+    static inline base::Hook<void(uintptr_t)> Bind;
+    static void OnBind(uintptr_t cloth) { if (!Of(base::Call<uintptr_t(uintptr_t)>(game::ArmorBase_getWearer)(cloth))) Bind.original(cloth); }
+
+    // Weapons are smaller on Link than on anyone else.
+    static inline base::Hook<void(uintptr_t)> Scale;
+    static void OnScale(uintptr_t weapon) {
+        if (!Of(Method<uintptr_t(uintptr_t)>(weapon, game::Weapon_getHolder)(weapon))) { Scale.original(weapon); return; }
+        const uintptr_t all = Field<uintptr_t>(Field<uintptr_t>(weapon, game::Actor_params), 0xa8);        // as the game itself does it for Link
+        const float k = Field<float>(Field<uintptr_t>(Field<uintptr_t>(all, 0x2b8), Field<uint32_t>(all, 0x2b0) > 9 ? 0x48 : 0), 0x50);
+        for (uint32_t i = 0; i < 12; i += 4) Field<float>(weapon, game::Actor_scale + i) = Field<float>(weapon, game::Weapon_ownScale + i) * k;
+    }
+
+    // When any of these actors goes, the game forgets the one of the inventory, whichever it was.
+    static inline base::Hook<void(uintptr_t, uintptr_t)> Free;
+    static void OnFree(uintptr_t actor, uintptr_t heap) {
+        const uintptr_t menu = base::Variable<uintptr_t>(game::var_OnUiActorMgr), its = menu ? Field<uintptr_t>(menu, game::OnUiActorMgr_link) : 0;
+        Free.original(actor, heap);
+        if (its && its != actor) Field<uintptr_t>(menu, game::OnUiActorMgr_link) = its;
+    }
+
+    static void GiveTable(uintptr_t actor) {
+        alignas(16) static uintptr_t s_Table[(0x10 + game::Actor_tableSize) / 8];      // the two words before a table belong to it, too
+        static bool s_Made = false;
+        if (!s_Made) {
+            s_Made = true;
+            const uintptr_t theirs = Field<uintptr_t>(actor, 0) - 0x10;
+            for (unsigned i = 0; i < sizeof(s_Table) / 8; ++i) s_Table[i] = Field<uintptr_t>(theirs, i * 8);
+            const auto put = [](uint32_t at, auto* f) { s_Table[(0x10 + at) / 8] = reinterpret_cast<uintptr_t>(f); };
+            put(game::Actor_getArmors, GetClothes);
+            put(game::Actor_afterPose, AfterPose);
+            put(game::Actor_controlBones, ControlBones);
+        }
+        Field<uintptr_t>(actor, 0) = reinterpret_cast<uintptr_t>(s_Table) + 0x10;
+    }
+};
+
+void StartTwins() {
+    static bool s_Started = false;
+    if (s_Started) return;
+    s_Started = true;
+    StartWorld();
+    TwinHooks::Bind.Set(game::ArmorBase_bindModelToPauseMenuSceneIfNeeded, TwinHooks::OnBind);
+    TwinHooks::Free.Set(game::PauseMenuPlayer_freeResources, TwinHooks::OnFree);
+    TwinHooks::Scale.Set(game::Weapon_updateScaleForHolder, TwinHooks::OnScale);
+}
+
+// ---- a twin ----------------------------------------------------------------
+
+bool LinkTwin::Make(const Matrix& at) {
+    static_assert(sizeof(m_Clothes) == game::PlayerArmors_size);
+    // The first PauseMenuPlayer the game sees becomes the one of the inventory: that has to be its own.
+    const uintptr_t menu = base::Variable<uintptr_t>(game::var_OnUiActorMgr);
+    if (!menu || !Field<uintptr_t>(menu, game::OnUiActorMgr_link)) return false;
+    bool known = false;
+    for (LinkTwin* t : g_Twins) known = known || t == this;
+    for (LinkTwin*& t : g_Twins) if (!known && !t) { t = this; known = true; }
+    if (!known) return false;
+    m_At = at;
+    m_Posed = false;
+    return m_Body.Make("PauseMenuPlayer", at);
+}
+
+void LinkTwin::Update() {
+    m_Body.Update();
+    for (Puppet& w : m_Weapon) w.Update();
+    const uintptr_t actor = m_Body.Actor();
+    if (m_Actor && actor != m_Actor) Undress();            // the game has taken him away
+    if (!actor) return;
+    if (!m_Actor) {
+        m_Actor = actor;
+        TwinHooks::GiveTable(actor);
+        const uintptr_t clothes = reinterpret_cast<uintptr_t>(m_Clothes);
+        if (!m_ClothesMade) base::Call<void(uintptr_t, bool)>(game::PlayerArmors_ctor)(clothes, true);
+        m_ClothesMade = true;
+        Field<uintptr_t>(clothes, game::PlayerArmors_wearer) = actor;
+        m_Has = {};
+        for (bool& h : m_Holds) h = false;
+    }
+    Field<uint32_t>(actor, game::Actor_flags) &= ~game::Actor_onlyInMenu;
+    Dress();
+    for (int i = 0; i < Look::kWeapons; ++i) Arm(i);
+}
+
+void LinkTwin::Dress() {
+    const uintptr_t clothes = reinterpret_cast<uintptr_t>(m_Clothes);
+    base::Call<void(uintptr_t)>(game::PlayerArmors_updatePendingArmorCreation)(clothes);
+    for (int i = 0; i < Look::kClothes; ++i) {
+        const uintptr_t c = Linked(ClothLink(clothes, i));
+        if (c) Field<uint32_t>(c, game::Actor_flags) &= ~game::Actor_onlyInMenu;
+        if (c && c != m_Shown[i]) base::Call<void(uintptr_t)>(game::Actor_showAtOnce)(c);      // else it may never fade in. The game does it for Link, too
+        m_Shown[i] = c;
+    }
+    if (!base::Call<bool(uintptr_t)>(game::PlayerArmors_hasNoPendingArmorCreate)(clothes)) return;
+    const uintptr_t heap = Field<uintptr_t>(base::Variable<uintptr_t>(game::var_ActorHeaps), game::ActorHeaps_heap);
+    for (int i = 0; i < Look::kClothes; ++i) {
+        if (m_Has.dye[i] == m_Look.dye[i] && Equal(m_Has.clothes[i], m_Look.clothes[i])) continue;
+        Copy(m_Has.clothes[i], m_Look.clothes[i]);
+        m_Has.dye[i] = m_Look.dye[i];
+        if (m_Has.clothes[i][0]) {
+            base::Call<void(uintptr_t, int, const char*, int, uintptr_t, bool)>(game::PlayerArmors_requestCreateArmorActor)(
+                clothes, i, m_Has.clothes[i], m_Has.dye[i] == 255 ? -1 : m_Has.dye[i], heap, false);
+        } else {
+            ProcLink& l = ClothLink(clothes, i);
+            if (const uintptr_t c = Linked(l)) base::Call<bool(uintptr_t, int)>(game::BaseProc_deleteLater)(c, 2);
+            if (l.data) base::Call<void(ProcLink*)>(game::BaseProcLink_reset)(&l);
+        }
+    }
+}
+
+void LinkTwin::Arm(int i) {
+    const uintptr_t slots = WeaponsOf(m_Actor);
+    if (!slots) return;
+    if (!Equal(m_Has.weapon[i], m_Look.weapon[i])) {
+        if (m_Holds[i]) base::Call<void(uintptr_t, int)>(game::WeaponSlots_resetWeapon)(slots, i);
+        m_Holds[i] = false;
+        m_Weapon[i].Remove();
+        Copy(m_Has.weapon[i], m_Look.weapon[i]);
+        m_Wait[i] = 0;
+    }
+    if (!m_Has.weapon[i][0]) return;
+    if (!m_Weapon[i].Here()) {
+        m_Holds[i] = false;
+        if (m_Weapon[i].OnItsWay()) return;
+        if (m_Wait[i]) { --m_Wait[i]; return; }
+        // Named by what it is asked for with, so that the name stays while it is made. If it can't be had, not again at once.
+        m_Weapon[i].Make(m_Has.weapon[i], m_At);
+        m_Wait[i] = 120;
+        return;
+    }
+    if (!m_Holds[i]) {
+        m_Holds[i] = true;
+        Method<void(uintptr_t, int, uintptr_t, bool, bool)>(m_Actor, game::CombatActor_equipWeapon)(m_Actor, i, m_Weapon[i].Actor(), false, false);
+    }
+    PutAway(slots, i) = !(m_Posed && m_Pose.inHand >> i & 1);
+}
+
+void LinkTwin::Stand(const Matrix& at, const Pose* pose) {
+    m_At = at;
+    m_Posed = pose != nullptr;
+    if (pose) { m_Pose = *pose; pose::ToMatrix(pose->body, m_At.m); }
+    m_Body.Move(m_At);
+}
+
+// Clothes don't go with their wearer: they are the inventory's as far as the game knows.
+void LinkTwin::Undress() {
+    m_Actor = 0;
+    const uintptr_t clothes = reinterpret_cast<uintptr_t>(m_Clothes);
+    for (int i = 0; m_ClothesMade && i < Look::kClothes; ++i) {
+        ProcHandle& h = Field<ProcHandle>(clothes, game::PlayerArmors_handles + sizeof(ProcHandle) * static_cast<unsigned>(i));
+        if (h.unit || h.failed) base::Call<void(ProcHandle*)>(game::BaseProcHandle_deleteProc)(&h);
+        ProcLink& l = ClothLink(clothes, i);
+        if (const uintptr_t c = Linked(l)) base::Call<bool(uintptr_t, int)>(game::BaseProc_deleteLater)(c, 2);
+        if (l.data) base::Call<void(ProcLink*)>(game::BaseProcLink_reset)(&l);
+    }
+    for (Puppet& w : m_Weapon) w.Remove();
+    for (uintptr_t& s : m_Shown) s = 0;
+    m_Has = {};
+}
+
+void LinkTwin::Remove() {
+    if (m_Actor) Undress();
+    m_Body.Remove();
+    m_Posed = false;
+}
+
+}  // namespace botw

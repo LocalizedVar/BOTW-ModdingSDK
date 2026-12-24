@@ -8,7 +8,7 @@ and the build. A mod on top of it doesn't have to know where things are in the g
 | Path | What |
 |---|---|
 | `src/base` | The base. Knows nothing about any one mod |
-| `src/botw` | Calls into the game: a function for every frame, Link's place, which map, puppets (actors a mod steers), where a place is in the picture, holding the game before the title |
+| `src/botw` | Calls into the game: a function for every frame, Link's place, which map, puppets (actors a mod steers), a second Link with clothes, weapons and pose (`link_twin.hpp`), chests, giving items, where a place is in the picture, holding the game before the title |
 | `src/ui` | Menus: letters from the game's own font, rows, boxes, keyboard. Copied from the randomizer |
 | `src/dev` | Steering by a file, for tests, only with `-DMOD_DEV=1` |
 | `targets/switch-1.9.0` | Everything that is true for one version of the game only: `game/addresses.hpp`, `game/layout.hpp` (inside the game's objects), `game/version.hpp` (how it is recognized), `npdm.py` (what the program may do) |
@@ -32,7 +32,12 @@ A mod has a function `void ModMain()`, which runs before the game's own main fun
 -   A thread that waits for another must really sleep, `Sleep(1)`, never `Sleep(0)`: the game's threads go before a mod's, so with 0 the other never gets to run, and the game stands
     still for good.
 -   `base::RedirectFiles` gives the game other files than it asks for, saves included.
--   Next: calls such as "give an item", moved over from the randomizer one group at a time.
+-   `botw::LinkTwin` is the game's Link of the inventory (`PauseMenuPlayer`) taken into the world. What that took: he and his clothes carry a flag that lets them move only while the
+    menu is open; his clothes start invisible and never fade in unless told to (`Actor_showAtOnce`); when any one of these actors goes, the game forgets the menu's own Link.
+    Up to 32; eight were tried.
+-   `pose.hpp` needs no game: a whole pose in 405 bytes, wrong by at most 0.22 degrees and 0.25 mm.
+-   A flag of the game that is set reads as set only a few frames later.
+-   Next: more calls, moved over from the randomizer one group at a time.
 
 ## Names of releases
 

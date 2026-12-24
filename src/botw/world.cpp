@@ -99,6 +99,8 @@ bool Link(Matrix& out) {
     return true;
 }
 
+uintptr_t LinkActor() { return LinkSeen() && Sane(g_LinkAt) ? g_Link : 0; }
+
 bool MoveLink(const Matrix& to) {
     if (!LinkSeen()) return false;
     base::Call<void(uintptr_t, const Matrix*, bool, bool)>(game::Player_setMtx)(g_Link, &to, true, true);

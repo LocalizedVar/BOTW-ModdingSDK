@@ -16,4 +16,30 @@ inline constexpr uint32_t ActorHeaps_heap = 0x28;
 inline constexpr uint32_t Camera_view = 0x8;               // 3 rows of 4 floats; it looks along -z
 inline constexpr uint32_t Projection_matrix = 0xC;         // 4 rows of 4 floats
 
+// A second Link (link_twin.cpp)
+inline constexpr uint32_t Actor_model = 0x4e0;
+inline constexpr uint32_t Actor_flags = 0x518;
+inline constexpr uint32_t Actor_onlyInMenu = 0x200;        // of the flags: it only moves and shows while the inventory is open
+inline constexpr uint32_t Actor_name = 0x10;               // const char*
+inline constexpr uint32_t Actor_params = 0x570;            // its general parameters are at +0xa8 of that
+inline constexpr uint32_t Actor_scale = 0x418;             // 3 floats
+inline constexpr uint32_t Actor_hash = 0x640;              // which object of the map it is
+inline constexpr uint32_t Actor_rootAi = 0x558;
+inline constexpr uint32_t Actor_getWeapons = 0x310;        // from here on: places in the actor's table of functions
+inline constexpr uint32_t Actor_getArmors = 0x318;
+inline constexpr uint32_t Actor_afterPose = 0x398;         // may change the pose after the animation; does nothing by itself
+inline constexpr uint32_t Actor_controlBones = 0x490;
+inline constexpr uint32_t CombatActor_equipWeapon = 0x520;
+inline constexpr uint32_t Weapon_getHolder = 0x4a0;
+inline constexpr uint32_t Actor_tableSize = 0x700;         // more than any we copy has
+inline constexpr uint32_t ModelUnit_getBoneCount = 0x30, ModelUnit_setBone = 0x48, ModelUnit_getBone = 0x60;      // likewise
+inline constexpr uint32_t Model_units = 0x40;
+inline constexpr uint32_t Weapon_ownScale = 0xd5c;         // 3 floats
+inline constexpr uint32_t ArmorBase_dye = 0x858;           // int, -1 none
+inline constexpr uint32_t PlayerArmors_size = 0x170, PlayerArmors_links = 0x10, PlayerArmors_handles = 0x70, PlayerArmors_wearer = 0x128;
+inline constexpr uint32_t WeaponSlots_link = 0x8, WeaponSlots_putAway = 0x18, WeaponSlots_stride = 0x18;
+inline constexpr uint32_t OnUiActorMgr_link = 0x48;        // the Link in the menu
+
+inline constexpr uint32_t TreasureBox_actor = 0x8, TreasureBox_item = 0x70;       // the AI: whose, and a SafeString* with what is in it
+
 }  // namespace game

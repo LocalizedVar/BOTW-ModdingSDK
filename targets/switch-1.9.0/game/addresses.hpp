@@ -134,6 +134,26 @@ inline constexpr uint32_t BaseProcLink_acquire = 0x1517e60;                     
 inline constexpr uint32_t BaseProcLink_reset = 0x1517f8c;                                                   // act::BaseProcLink::reset
 inline constexpr uint32_t BaseProcMgr_calc = 0x15195f0;                                                     // act::BaseProcMgr::calc: once a frame, before the actors
 inline constexpr uint32_t ActorCreator_requestCreateActor = 0x1535b10;                                      // act::ActorCreator::requestCreateActor
+
+// A second Link: his clothes, his weapons, his bones
+inline constexpr uint32_t PlayerArmors_ctor = 0x1174bdc;                                                    // game::PlayerArmors: what a Link wears; 0x170 bytes
+inline constexpr uint32_t PlayerArmors_requestCreateArmorActor = 0x1175e0c;                                 // (armors, slot, const char* name, int dye, heap, bool notify)
+inline constexpr uint32_t PlayerArmors_updatePendingArmorCreation = 0x11750c8;                              // every frame: puts on what is ready
+inline constexpr uint32_t PlayerArmors_hasNoPendingArmorCreate = 0x1176190;                                 // 
+inline constexpr uint32_t ArmorBase_getWearer = 0x1173368;                                                  // 
+inline constexpr uint32_t ArmorBase_bindModelToPauseMenuSceneIfNeeded = 0x1173550;                          // takes clothes of a PauseMenuPlayer out of the world
+inline constexpr uint32_t PauseMenuPlayer_freeResources = 0x0b9d6b4;                                        // (actor, heap): also forgets the Link of the inventory
+inline constexpr uint32_t Actor_showAtOnce = 0x152674c;                                                     // (actor): without fading in
+inline constexpr uint32_t Weapon_updateScaleForHolder = 0x07a9e18;                                          // act::Weapon: every frame, by who holds it
+inline constexpr uint32_t WeaponSlots_resetWeapon = 0x1223984;                                              // (slots, slot): lets go of it
+inline constexpr uint32_t ActorLink_getWeapon = 0x05727d8;                                                  // (link) -> the weapon, or 0
+
+// Chests
+inline constexpr uint32_t Actor_setRevivalFlagForUsed = 0x15306b4;                                          // (actor, bool): a chest was opened, and more
+inline constexpr uint32_t TreasureBox_enter = 0x0a9ce7c;                                                    // ai::TreasureBox::enter_: closed or opened, by its flag
+inline constexpr uint32_t TreasureBox_calc = 0x0a9d1bc;                                                     // ai::TreasureBox::calc_
+inline constexpr uint32_t TreasureBox_changeToOpened = 0x0a9d0c8;                                           // (ai)
+
 // Places a function is called from
 inline constexpr uint32_t return_isShieldEquipped_pickUp = 0x0cd8c9c;                                       // return address: caller of isShieldEquipped while picking up a shield
 inline constexpr uint32_t return_isShieldEquipped_second = 0x0cded40;                                       // return address: second such caller
@@ -152,6 +172,7 @@ inline constexpr uint32_t var_ScreenMgr = 0x1e374b8;                            
 inline constexpr uint32_t var_EventMgr = 0x1e3a638;                                                         // event manager instance pointer
 inline constexpr uint32_t var_GdtManager = 0x1e3b188;                                                       // gdt::Manager instance pointer
 inline constexpr uint32_t var_UiSoundMgr = 0x1e95920;                                                       // snd::UiSoundMgr instance pointer
+inline constexpr uint32_t var_OnUiActorMgr = 0x1e15fb8;                                                     // OnUiActorMgr instance pointer: the Link in the menu
 
 // Places holding the address of such a pointer, of a function pointer, or of a table
 inline constexpr uint32_t slot_SafeStringVtable = 0x1d66260;                                                // GOT: vtable for sead::SafeStringBase<char>

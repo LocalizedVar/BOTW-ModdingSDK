@@ -18,9 +18,10 @@ public:
     void Play(const char* animation);                      // again only if it is another one. A name that stays valid
     void Remove();
 
+    uintptr_t Actor() const;                               // the game's own object, only if it is up and running
+
 private:
     uintptr_t Any() const;                                 // the actor in whatever state
-    uintptr_t Actor() const;                               // only if it is up and running
     struct Handle { uintptr_t unit; bool failed; };        // as the game has them (act::BaseProcHandle, act::BaseProcLink)
     struct Link { uintptr_t data; int32_t id; bool counted; };
     Handle m_Handle{};

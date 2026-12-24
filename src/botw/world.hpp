@@ -23,6 +23,7 @@ void HoldStart(bool (*wait)());                            // in ModMain()
 
 // Link's place and turn. False while there is no Link: at the title, while loading. He stands still while the game is paused.
 bool Link(Matrix& out);
+uintptr_t LinkActor();                                     // the game's own object, 0 when Link() is false
 bool MoveLink(const Matrix& to);                           // at once, without loading. For short ways and for tests
 
 float TurnOf(const Matrix& m);                             // where it looks to, as for Standing()
