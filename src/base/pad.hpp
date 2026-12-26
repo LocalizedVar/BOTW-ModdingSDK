@@ -15,6 +15,7 @@ void Start();                                  // any number of times
 // What the player really does, hidden or not.
 bool Held(Button b);
 void LeftStick(float& x, float& y);            // -1 to 1; up is positive
+void RightStick(float& x, float& y);
 
 // For the game's next n polls. Calling one again starts its count anew.
 void HideAll(unsigned polls);
@@ -23,7 +24,8 @@ void Press(uint64_t buttons, unsigned polls);
 void StopPressing();
 
 #if MOD_DEV
-void Pretend(uint64_t buttons, float x, float y);    // as if the player did this
+struct Sticks { float leftX = 0, leftY = 0, rightX = 0, rightY = 0; };
+void Pretend(uint64_t buttons, const Sticks& sticks);      // as if the player did this
 #endif
 
 }  // namespace base::pad

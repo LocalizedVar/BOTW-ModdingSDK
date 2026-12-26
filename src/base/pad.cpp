@@ -28,12 +28,12 @@ using nn::hid::State;
 template <class T> T Get(const T& v) { return __atomic_load_n(&v, __ATOMIC_RELAXED); }
 template <class T> void Put(T& v, T to) { __atomic_store_n(&v, to, __ATOMIC_RELAXED); }
 
-uint64_t g_Buttons = 0, g_Stick = 0;           // the stick: x and y in one, so both are from the same poll
+uint64_t g_Buttons = 0, g_Left = 0, g_Right = 0;           // the sticks: x and y in one, so both are from the same poll
 unsigned g_AllFor = 0;
 uint64_t g_HideMask = 0, g_PressMask = 0;
 unsigned g_HideFor = 0, g_PressFor = 0;
 #if MOD_DEV
-uint64_t g_PretendButtons = 0, g_PretendStick = 0;
+uint64_t g_PretendButtons = 0, g_PretendLeft = 0, g_PretendRight = 0;
 #endif
 
 bool Count(unsigned& left) {                   // one poll less; true while there were any
@@ -42,20 +42,31 @@ bool Count(unsigned& left) {                   // one poll less; true while ther
     return n != 0;
 }
 uint64_t Pack(int32_t x, int32_t y) { return static_cast<uint64_t>(static_cast<uint32_t>(x)) << 32 | static_cast<uint32_t>(y); }
+void Unpack(uint64_t stick, int32_t& x, int32_t& y) {
+    x = static_cast<int32_t>(stick >> 32);
+    y = static_cast<int32_t>(stick);
+}
+void Read(const uint64_t& stick, float& x, float& y) {
+    int32_t ix, iy;
+    Unpack(Get(stick), ix, iy);
+    x = static_cast<float>(ix) / 32767.0f;
+    y = static_cast<float>(iy) / 32767.0f;
+}
 
 void Pass(State* states, int count, uint32_t id) {
     constexpr uint32_t kFirstPlayer = 0, kHandheld = 0x20, kConnected = 1;
     if (count <= 0 || (id != kFirstPlayer && id != kHandheld) || !(states[0].attributes & kConnected)) return;
 #if MOD_DEV
-    if (const uint64_t b = Get(g_PretendButtons), s = Get(g_PretendStick); b || s) {
-        for (int i = 0; i < count; ++i) {
-            states[i].buttons |= b;
-            if (s) { states[i].leftX = static_cast<int32_t>(s >> 32); states[i].leftY = static_cast<int32_t>(s); }
-        }
+    const uint64_t pretendLeft = Get(g_PretendLeft), pretendRight = Get(g_PretendRight);
+    for (int i = 0; i < count; ++i) {
+        states[i].buttons |= Get(g_PretendButtons);
+        if (pretendLeft) Unpack(pretendLeft, states[i].leftX, states[i].leftY);
+        if (pretendRight) Unpack(pretendRight, states[i].rightX, states[i].rightY);
     }
 #endif
     Put(g_Buttons, states[0].buttons);
-    Put(g_Stick, Pack(states[0].leftX, states[0].leftY));
+    Put(g_Left, Pack(states[0].leftX, states[0].leftY));
+    Put(g_Right, Pack(states[0].rightX, states[0].rightY));
 
     const bool all = Count(g_AllFor);
     const uint64_t hide = Count(g_HideFor) ? Get(g_HideMask) : 0, press = Count(g_PressFor) ? Get(g_PressMask) : 0;
@@ -97,11 +108,8 @@ void Start() {
 }
 
 bool Held(Button b) { return Get(g_Buttons) & Mask(b); }
-void LeftStick(float& x, float& y) {
-    const uint64_t s = Get(g_Stick);
-    x = static_cast<float>(static_cast<int32_t>(s >> 32)) / 32767.0f;
-    y = static_cast<float>(static_cast<int32_t>(s)) / 32767.0f;
-}
+void LeftStick(float& x, float& y) { Read(g_Left, x, y); }
+void RightStick(float& x, float& y) { Read(g_Right, x, y); }
 
 void HideAll(unsigned polls) { Put(g_AllFor, polls); }
 void Hide(uint64_t buttons, unsigned polls) { Put(g_HideMask, buttons); Put(g_HideFor, polls); }
@@ -109,9 +117,11 @@ void Press(uint64_t buttons, unsigned polls) { Put(g_PressMask, buttons); Put(g_
 void StopPressing() { Put(g_PressFor, 0u); }
 
 #if MOD_DEV
-void Pretend(uint64_t buttons, float x, float y) {
+void Pretend(uint64_t buttons, const Sticks& s) {
+    const auto pack = [](float x, float y) { return Pack(static_cast<int32_t>(x * 32767), static_cast<int32_t>(y * 32767)); };      // 0: not moved
     Put(g_PretendButtons, buttons);
-    Put(g_PretendStick, x || y ? Pack(static_cast<int32_t>(x * 32767), static_cast<int32_t>(y * 32767)) : 0);
+    Put(g_PretendLeft, pack(s.leftX, s.leftY));
+    Put(g_PretendRight, pack(s.rightX, s.rightY));
 }
 #endif
 

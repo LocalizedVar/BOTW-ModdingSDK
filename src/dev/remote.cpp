@@ -12,12 +12,12 @@ namespace {
 float g_Warp[5] = {};                                      // its number (from 1), then the place, and where to look, in degrees
 float g_Done = 0;
 
-// The buttons as a hexadecimal mask, the left stick from -100 to 100, then a warp.
+// The buttons as a hexadecimal mask, the left stick from -100 to 100, a warp, then the right stick. What is left out is 0.
 void Read(base::screen::Size) {
     static unsigned s_Pictures = 0;
     if (++s_Pictures % 2) return;
     if (s_Pictures == 240) base::Log("frame 240");
-    char text[64] = {};
+    char text[96] = {};
     size_t n = 0;
     if (!base::ReadWhole("sd:/autopilot.txt", text, sizeof(text) - 1, n) || !n) return;
     const char* c = text;
@@ -27,7 +27,7 @@ void Read(base::screen::Size) {
         else if (*c >= 'a' && *c <= 'f') mask = mask * 16 + static_cast<unsigned>(*c - 'a' + 10);
         else break;
     }
-    float v[7] = {};
+    float v[9] = {};
     for (float& x : v) {
         while (*c == ' ') ++c;
         const bool minus = *c == '-';
@@ -36,7 +36,7 @@ void Read(base::screen::Size) {
         if (*c == '.') { ++c; for (float k = 0.1f; *c >= '0' && *c <= '9'; k *= 0.1f) x += k * static_cast<float>(*c++ - '0'); }
         if (minus) x = -x;
     }
-    base::pad::Pretend(mask, v[0] / 100, v[1] / 100);
+    base::pad::Pretend(mask, {v[0] / 100, v[1] / 100, v[7] / 100, v[8] / 100});
     for (int i = 0; i < 5; ++i) g_Warp[i] = v[2 + i];
 }
 
