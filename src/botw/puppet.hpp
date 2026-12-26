@@ -3,6 +3,8 @@
 //
 // Making one takes a few frames. The game may also take it away at any time, for example when it loads another map:
 // Here() then turns false, and Make() makes a new one. Call Update() every frame.
+//
+// The game writes into a Puppet while it makes the actor: it must stay where it is for as long as the game runs. A global, not a local or in a list that grows.
 #include <cstdint>
 #include "proc.hpp"
 #include "world.hpp"
@@ -11,6 +13,10 @@ namespace botw {
 
 class Puppet {
 public:
+    Puppet() = default;
+    Puppet(const Puppet&) = delete;
+    Puppet& operator=(const Puppet&) = delete;
+
     bool Make(const char* actor, const Matrix& at);        // `actor`: a name that stays valid, such as a literal
     void Update();
     bool Here() const;                                     // it can be moved

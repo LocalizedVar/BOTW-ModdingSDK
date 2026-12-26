@@ -24,8 +24,13 @@ bool LinkPose(Pose& out);                                  // of the last frame
 
 void StartTwins();                                         // in ModMain()
 
+// Like a Puppet it must stay where it is for as long as the game runs.
 class LinkTwin {
 public:
+    LinkTwin() = default;
+    LinkTwin(const LinkTwin&) = delete;
+    LinkTwin& operator=(const LinkTwin&) = delete;
+
     bool Make(const Matrix& at);                           // false: not now, try again. At most 32 at a time
     void Update();                                         // every frame, also after Remove()
     bool Here() const { return m_Body.Here(); }
