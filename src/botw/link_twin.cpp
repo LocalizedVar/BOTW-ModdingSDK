@@ -114,8 +114,11 @@ struct TwinHooks {
         AsOnLink(weapon);
     }
     static void AsOnLink(uintptr_t weapon) {
-        const uintptr_t all = Field<uintptr_t>(Field<uintptr_t>(weapon, game::Actor_params), 0xa8);        // as the game itself does it for Link
-        const float k = Field<float>(Field<uintptr_t>(Field<uintptr_t>(all, 0x2b8), Field<uint32_t>(all, 0x2b0) > 9 ? 0x48 : 0), 0x50);
+        // As the game itself does it for Link. It takes the first entry if there are too few.
+        const uintptr_t all = Field<uintptr_t>(Field<uintptr_t>(weapon, game::Actor_params), game::Params_objects);
+        const uint32_t which = Field<uint32_t>(all, game::ParamObjects_count) > game::ParamWeapon ? game::ParamWeapon : 0;
+        const uintptr_t general = Field<uintptr_t>(Field<uintptr_t>(all, game::ParamObjects_list), which * 8);
+        const float k = Field<float>(general, game::ParamWeapon_linkScale);
         for (uint32_t i = 0; i < 12; i += 4) Field<float>(weapon, game::Actor_scale + i) = Field<float>(weapon, game::Weapon_ownScale + i) * k;
     }
 
