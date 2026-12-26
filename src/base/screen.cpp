@@ -79,7 +79,7 @@ uint64_t g_TextureHandle = 0;
 constexpr unsigned kMaxFunctions = 8;
 FrameFunction g_Frame[kMaxFunctions];
 ReadyFunction g_Ready[kMaxFunctions];
-unsigned g_FrameCount = 0, g_ReadyCount = 0;
+unsigned g_FrameCount = 0, g_ReadyCount = 0, g_ReadyDone = 0;
 
 enum class Stage { New, Works, Broken };
 Stage g_Stage = Stage::New;
@@ -199,8 +199,8 @@ void DrawPicture(CommandBuffer* commands) {
         g_Stage = wrong ? Stage::Broken : Stage::Works;
         Log("drawing %s%s", wrong ? "can't be set up: " : "is ready", wrong ? wrong : "");
         if (wrong) return;
-        for (unsigned i = 0; i < g_ReadyCount; ++i) g_Ready[i]();
     }
+    while (g_ReadyDone < __atomic_load_n(&g_ReadyCount, __ATOMIC_ACQUIRE)) g_Ready[g_ReadyDone++]();
     const Texture* target = nullptr;
     Size size{};
     if (!Target(graphics->display(), target, size)) return;
@@ -256,7 +256,14 @@ void Start() {
     g_ProcDraw.Set(game::GameFrameworkNx_procDraw, OnProcDraw);
 }
 
-void OnReady(ReadyFunction f) { if (g_ReadyCount < kMaxFunctions) g_Ready[g_ReadyCount++] = f; else Log("OnReady: no room"); }
+void OnReady(ReadyFunction f) {
+    if (g_ReadyCount >= kMaxFunctions) {
+        Log("OnReady: no room");
+        return;
+    }
+    g_Ready[g_ReadyCount] = f;
+    __atomic_store_n(&g_ReadyCount, g_ReadyCount + 1, __ATOMIC_RELEASE);       // the drawing thread may be looking
+}
 void OnFrame(FrameFunction f) { if (g_FrameCount < kMaxFunctions) g_Frame[g_FrameCount++] = f; else Log("OnFrame: no room"); }
 
 void Draw(const Vertex* vertices, unsigned count) {
@@ -279,7 +286,8 @@ bool SetTexture(const uint8_t* pixels) {
     return true;
 }
 bool ChangeTexture(unsigned x, unsigned y, unsigned width, unsigned height, const uint8_t* pixels) {
-    if (!g_HasTexture || x + width > kTextureWidth || y + height > kTextureHeight) return false;
+    if (!g_HasTexture || width > kTextureWidth || height > kTextureHeight) return false;
+    if (x > kTextureWidth - width || y > kTextureHeight - height) return false;
     for (unsigned row = 0; row < height; ++row)
         __builtin_memcpy(g_TextureMemory + ((y + row) * kTextureWidth + x) * 4, pixels + row * width * 4, width * 4);
     return true;

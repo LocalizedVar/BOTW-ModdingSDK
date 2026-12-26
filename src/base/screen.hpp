@@ -16,7 +16,7 @@ using FrameFunction = void (*)(Size);
 
 void Start();                                  // any number of times
 
-// Called once, on the drawing thread, before the first picture we draw into.
+// Called once, on the drawing thread, before the first picture we draw into; if drawing works already, before the next one.
 void OnReady(ReadyFunction f);
 // Called for every picture, in the order they were added: the last one draws on top.
 void OnFrame(FrameFunction f);
