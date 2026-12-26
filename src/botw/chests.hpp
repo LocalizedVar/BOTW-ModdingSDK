@@ -8,9 +8,12 @@ namespace botw {
 
 void StartChests(void (*opened)(const char* chest, const char* item));     // in ModMain(). Called on one of the game's threads: be quick
 
-// Asked every frame from when Link has touched a chest until the answer isn't Wait: the chest stands still meanwhile, and so does Link.
-// No: it opens, but he gets nothing. Set it once, in ModMain().
-enum class May : uint32_t { Wait, Yes, No };
+// Asked every frame from when Link has touched a chest until the answer isn't Wait. Set it once, in ModMain().
+enum class May : uint32_t {
+    Wait,                                                  // the chest and Link stand still meanwhile
+    Yes,
+    No,                                                    // it opens, but he gets nothing. The save isn't told: OpenChest() does that, or it is closed the next time
+};
 void AskBeforeChests(May (*may)(const char* chest));
 
 // While Link() is true.

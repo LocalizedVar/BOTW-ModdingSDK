@@ -3,6 +3,7 @@
 #include "base/hook.hpp"
 #include "base/log.hpp"
 #include "flags.hpp"
+#include "number_set.hpp"
 #include "proc.hpp"
 #include "text.hpp"
 #include "world.hpp"
@@ -16,8 +17,21 @@ May (*g_May)(const char*) = nullptr;
 struct Name {
     char s[64];
     unsigned n = 0;
-    Name& Add(const char* t) { for (; *t && n + 1 < sizeof(s); ++t) s[n++] = *t; s[n] = 0; return *this; }
-    Name& Num(uint32_t v) { char d[11]; int i = 10; d[i] = 0; do d[--i] = static_cast<char>('0' + v % 10); while (v /= 10); return Add(d + i); }
+    Name& Add(const char* t) {
+        while (*t && n + 1 < sizeof(s)) s[n++] = *t++;
+        s[n] = 0;
+        return *this;
+    }
+    Name& Num(uint32_t v) {
+        char digits[11];
+        int i = 10;
+        digits[i] = 0;
+        do {
+            digits[--i] = static_cast<char>('0' + v % 10);
+            v /= 10;
+        } while (v);
+        return Add(digits + i);
+    }
 };
 Name NameOf(uintptr_t actor) {
     Name n;
@@ -29,27 +43,35 @@ bool IsChest(uintptr_t actor) {
     return true;
 }
 
-// Which the game has marked as opened, but whose content isn't known yet. The number on the map is unique in all of the game.
-// Chests are run on several threads of the game.
-std::atomic<uint32_t> g_Ours[32];
-// Opened from afar and perhaps here: they have to be told.
-std::atomic<uint32_t> g_Theirs[32];
-std::atomic<unsigned> g_NextOurs{0}, g_NextTheirs{0};
-template <unsigned N> bool Take(std::atomic<uint32_t> (&list)[N], uint32_t hash) {
+// Which the game has marked as opened, but whose content isn't known yet: KeyOf() of each, 0 none. The oldest goes first: Tell() takes a chest's
+// within a frame, but in 1.6.0 every flag that is set gets in here.
+constexpr unsigned kOurs = 256;
+std::atomic<uint32_t> g_Ours[kOurs];
+std::atomic<unsigned> g_NextOurs{0};
+void AddOurs(uint32_t key) { g_Ours[g_NextOurs++ % kOurs] = key; }
+bool TakeOurs(uint32_t key) {                              // chests run on several threads of the game
+    if (!key) return false;
     bool there = false;
-    for (auto& h : list) if (uint32_t want = hash; hash && h.load(std::memory_order_relaxed) == hash && h.compare_exchange_strong(want, 0)) there = true;      // 0: not from the map
+    for (std::atomic<uint32_t>& at : g_Ours) {
+        uint32_t want = key;
+        if (at.load(std::memory_order_relaxed) != key) continue;
+        if (at.compare_exchange_strong(want, 0)) there = true;
+    }
     return there;
 }
+
+// Opened from afar, by Actor_hash: one that is here has to be told. Those elsewhere stay in it, so there is room for every chest of the game.
+NumberSet<4096> g_Theirs;
 
 base::Hook<void(uintptr_t, bool)> UsedHook;
 void OnUsed(uintptr_t actor, bool used) {
     UsedHook.original(actor, used);
-    if (used && IsChest(actor)) g_Ours[g_NextOurs++ % 32] = Field<uint32_t>(actor, game::Actor_hash);
+    if (used && IsChest(actor)) AddOurs(Field<uint32_t>(actor, game::Actor_hash));
 }
 // Without that function (1.6.0) only the flag's handle is known, and not whose it is: Tell() finds the chest it belongs to.
 base::Hook<bool(uintptr_t, bool, int32_t)> FlagHook;
 bool OnFlag(uintptr_t manager, bool value, int32_t handle) {
-    if (value) g_Ours[g_NextOurs++ % 32] = static_cast<uint32_t>(handle) + 1;
+    if (value) AddOurs(static_cast<uint32_t>(handle) + 1);
     return FlagHook.original(manager, value, handle);
 }
 uint32_t KeyOf(uintptr_t actor) {                          // what g_Ours has for it
@@ -74,7 +96,7 @@ void ChangeToOpened(uintptr_t ai) {
 
 void Tell(uintptr_t ai) {
     const uintptr_t actor = Field<uintptr_t>(ai, game::TreasureBox_actor);
-    if (!Take(g_Ours, KeyOf(actor))) return;
+    if (!TakeOurs(KeyOf(actor))) return;
     const Name chest = NameOf(actor);
     const uintptr_t text = Field<uintptr_t>(ai, game::TreasureBox_item);
     const char* item = text ? Field<const char*>(text, 8) : nullptr;
@@ -104,7 +126,8 @@ void OnCalc(uintptr_t ai) {
     }
     CalcHook.original(ai);
     if (g_Allowed == ai && !touched) g_Allowed = 0;
-    if (Take(g_Theirs, Field<uint32_t>(Field<uintptr_t>(ai, game::TreasureBox_actor), game::Actor_hash))) ChangeToOpened(ai);
+    const uint32_t hash = Field<uint32_t>(Field<uintptr_t>(ai, game::TreasureBox_actor), game::Actor_hash);
+    if (g_Theirs.Take(hash)) ChangeToOpened(ai);
     Tell(ai);
 }
 
@@ -127,7 +150,7 @@ void OpenChest(const char* chest) {
     SetFlag(chest, true);
     uint32_t hash = 0;
     for (const char* p = chest; *p; ++p) hash = *p >= '0' && *p <= '9' ? hash * 10 + static_cast<uint32_t>(*p - '0') : 0;
-    g_Theirs[g_NextTheirs++ % 32] = hash;
+    if (!g_Theirs.Add(hash)) base::Log("chest %s is open in the save, but may look closed until it is loaded again", chest);
 }
 
 }  // namespace botw
