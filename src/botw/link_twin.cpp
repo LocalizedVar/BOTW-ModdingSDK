@@ -234,8 +234,12 @@ void LinkTwin::Arm(int i) {
         m_Wait[i] = 120;
         return;
     }
+    // It can fall from him, for example when Link is moved far away at once: it would lie there for anyone to take.
+    if (m_Holds[i] && m_Wait[i]) --m_Wait[i];
+    else if (m_Holds[i] && WeaponIn(slots, i) != m_Weapon[i].Actor()) m_Holds[i] = false;
     if (!m_Holds[i]) {
         m_Holds[i] = true;
+        m_Wait[i] = 10;
         Method<void(uintptr_t, int, uintptr_t, bool, bool)>(m_Actor, game::CombatActor_equipWeapon)(m_Actor, i, m_Weapon[i].Actor(), false, false);
     }
     PutAway(slots, i) = !(m_Posed && m_Pose.inHand >> i & 1);
@@ -262,6 +266,11 @@ void LinkTwin::Undress() {
     for (Puppet& w : m_Weapon) w.Remove();
     for (uintptr_t& s : m_Shown) s = 0;
     m_Has = {};
+}
+
+bool LinkTwin::HasMade(uintptr_t actor) {
+    for (const LinkTwin* t : g_Twins) if (t && actor) for (const Puppet& w : t->m_Weapon) if (w.Actor() == actor) return true;
+    return false;
 }
 
 void LinkTwin::Remove() {

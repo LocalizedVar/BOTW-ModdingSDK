@@ -17,6 +17,7 @@ public:
     void Move(const Matrix& to);
     void Play(const char* animation);                      // again only if it is another one. A name that stays valid
     void Remove();
+    void Leave();                                          // it is the game's from now on, for example something Link has taken
 
     uintptr_t Actor() const;                               // the game's own object, only if it is up and running
 

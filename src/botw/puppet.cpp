@@ -71,6 +71,11 @@ void Puppet::Play(const char* animation) {
     m_Playing = animation;
 }
 
+void Puppet::Leave() {
+    if (m_Link.data) base::Call<void(Link*)>(game::BaseProcLink_reset)(&m_Link);
+    m_Playing = nullptr;
+}
+
 void Puppet::Remove() {
     if (m_Asked) m_Unwanted = true;                        // it is deleted as soon as it is there
     if (const uintptr_t a = Any()) base::Call<bool(uintptr_t, int)>(game::BaseProc_deleteLater)(a, 2);

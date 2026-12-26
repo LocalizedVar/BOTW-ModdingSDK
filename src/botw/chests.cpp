@@ -12,6 +12,7 @@ namespace botw {
 namespace {
 
 void (*g_Opened)(const char*, const char*) = nullptr;
+May (*g_May)(const char*) = nullptr;
 template <class T> T& Field(uintptr_t object, uint32_t at) { return *reinterpret_cast<T*>(object + at); }
 
 struct Name {
@@ -20,6 +21,10 @@ struct Name {
     Name& Add(const char* t) { for (; *t && n + 1 < sizeof(s); ++t) s[n++] = *t; s[n] = 0; return *this; }
     Name& Num(uint32_t v) { char d[11]; int i = 10; d[i] = 0; do d[--i] = static_cast<char>('0' + v % 10); while (v /= 10); return Add(d + i); }
 };
+Name NameOf(uintptr_t actor) {
+    Name n;
+    return n.Add(MapType()).Add("_").Add(Field<const char*>(actor, game::Actor_name)).Add("_").Num(Field<uint32_t>(actor, game::Actor_hash));
+}
 bool IsChest(uintptr_t actor) {
     const char* n = Field<const char*>(actor, game::Actor_name);
     for (int i = 0; i < 5; ++i) if (!n || n[i] != "TBox_"[i]) return false;
@@ -48,8 +53,7 @@ void Tell(uintptr_t ai) {
     const uintptr_t actor = Field<uintptr_t>(ai, game::TreasureBox_actor);
     const uint32_t hash = Field<uint32_t>(actor, game::Actor_hash);
     if (!Take(g_Ours, hash)) return;
-    Name chest;
-    chest.Add(MapType()).Add("_").Add(Field<const char*>(actor, game::Actor_name)).Add("_").Num(hash);
+    const Name chest = NameOf(actor);
     const uintptr_t text = Field<uintptr_t>(ai, game::TreasureBox_item);
     const char* item = text ? Field<const char*>(text, 8) : nullptr;
     const bool known = ChestOpened(chest.s);
@@ -63,6 +67,12 @@ void OnEnter(uintptr_t ai, void* params) { EnterHook.original(ai, params); Tell(
 
 base::Hook<void(uintptr_t)> CalcHook;
 void OnCalc(uintptr_t ai) {
+    uint8_t& touched = Field<uint8_t>(ai, game::TreasureBox_touched);
+    if (const uintptr_t actor = Field<uintptr_t>(ai, game::TreasureBox_actor); touched && g_May && Field<uint32_t>(actor, game::Actor_hash)) {
+        const May may = g_May(NameOf(actor).s);
+        if (may == May::Wait) return;
+        if (may == May::No) { touched = 0; base::Call<void(uintptr_t)>(game::TreasureBox_changeToOpened)(ai); return; }
+    }
     CalcHook.original(ai);
     if (Take(g_Theirs, Field<uint32_t>(Field<uintptr_t>(ai, game::TreasureBox_actor), game::Actor_hash))) base::Call<void(uintptr_t)>(game::TreasureBox_changeToOpened)(ai);
     Tell(ai);
@@ -76,6 +86,8 @@ void StartChests(void (*opened)(const char*, const char*)) {
     EnterHook.Set(game::TreasureBox_enter, OnEnter);
     CalcHook.Set(game::TreasureBox_calc, OnCalc);
 }
+
+void AskBeforeChests(May (*may)(const char*)) { g_May = may; }
 
 bool ChestOpened(const char* chest) {
     const Text name(chest);

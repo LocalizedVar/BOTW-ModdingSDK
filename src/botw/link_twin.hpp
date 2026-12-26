@@ -35,6 +35,7 @@ public:
     void Stand(const Matrix& at, const Pose* pose);
     void Remove();
     void* Clothes() { return m_Clothes; }
+    static bool HasMade(uintptr_t actor);                  // whether this is the weapon of one of them, not a thing of the world
 
 private:
     friend struct TwinHooks;

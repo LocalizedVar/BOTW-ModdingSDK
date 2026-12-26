@@ -41,5 +41,18 @@ inline constexpr uint32_t WeaponSlots_link = 0x8, WeaponSlots_putAway = 0x18, We
 inline constexpr uint32_t OnUiActorMgr_link = 0x48;        // the Link in the menu
 
 inline constexpr uint32_t TreasureBox_actor = 0x8, TreasureBox_item = 0x70;       // the AI: whose, and a SafeString* with what is in it
+inline constexpr uint32_t TreasureBox_touched = 0xb0;      // one byte: Link opens it, what is in it is handed over next
+
+// Actors, enemies and fights (24 Dec 2026, read in the game's code and tried in the game)
+inline constexpr uint32_t ActorSystem_list = 0x108, ActorSystem_nodeAt = 0x11c;   // a sead list of all that are awake; where in an actor its node is
+inline constexpr uint32_t Weapon_power = 0xf98;            // act::WeaponModifierInfo: u32 which (bit 0: attack), u32 how much
+inline constexpr uint32_t Ai_actor = 0x8;                  // of any AI
+inline constexpr uint32_t ASList_targets = 0xb8, ASList_target = 0xc0, ASTarget_slots = 0x20, ASTarget_slot = 0x28;       // counts and arrays
+// ui::PauseMenuDataMgr: a sead list of what Link has. A PouchItem has, among others, one byte each for equipped (0x24) and "in the inventory" (0x25), and its name
+inline constexpr uint32_t Pouch_lock = 0x28, Pouch_list = 0x68, Pouch_nodeAt = 0x7c, PouchItem_there = 0x25, PouchItem_name = 0x30;
+inline constexpr uint32_t Player_flurryAsked = 0x1278;     // one byte
+inline constexpr uint32_t Params_objects = 0xa8, ParamObjects_count = 0x2b0, ParamObjects_list = 0x2b8, ParamAttack = 8, ParamAttack_power = 0x50;
+inline constexpr uint32_t Actor_setMtxSlot = 0x2a8, Actor_getLife = 0x2b8, Actor_getMaxLife = 0xf0, Actor_kill = 0x1b0, Actor_getDamageMgr = 0x3f8;     // places in the table of functions
+inline constexpr uint32_t Player_isAttackActive = 0x460, Player_isGuard = 0x530, DamageMgr_addDamage = 0x178;
 
 }  // namespace game
