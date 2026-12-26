@@ -3,9 +3,10 @@
 #include "base/hook.hpp"
 #include "base/log.hpp"
 #include "base/system.hpp"
-#include "game/addresses.hpp"
-#include "game/layout.hpp"
+#include "proc.hpp"
 #include "text.hpp"
+
+namespace nn::oe { void FinishStartupLogo(); }
 
 namespace botw {
 namespace {
@@ -54,22 +55,33 @@ void SineCosine(float a, float& s, float& c) {
     c = sign * (1 - q / 2 * (1 - q / 12 * (1 - q / 30 * (1 - q / 56 * (1 - q / 90)))));
 }
 
-base::Hook<bool()> g_StillLoading;
 bool (*g_Wait)() = nullptr;
+// Asks the mod. The first time it wants to wait, its pictures get shown: both are things the game does itself a little later.
+bool Waits() {
+    if (!g_Wait()) return false;
+    static bool s_Shown = false;
+    if (s_Shown) return true;
+    s_Shown = true;
+    if (const uintptr_t f = base::Variable<uintptr_t>(game::var_Framework)) {
+        uint8_t& done = Field<uint8_t>(f, game::Framework_done);
+        if (!(done & 1 << 3)) { nn::oe::FinishStartupLogo(); done |= 1 << 3; }                  // the system takes its launch picture away
+        Field<uint8_t>(f, game::Framework_showsPictures) = 1;                                   // so far pictures were drawn, but not shown
+    }
+    return true;
+}
+
+base::Hook<bool()> g_StillLoading;
 bool OnStillLoading() {
     static bool s_Loaded = false;                          // the game's own answer; it isn't asked twice
     if (!s_Loaded && g_StillLoading.original()) return true;
-    static bool s_Shown = false;
     s_Loaded = true;
-    if (!g_Wait()) return false;
-    if (!s_Shown) {                                        // both are things the game does itself a little later
-        s_Shown = true;
-        if (const uintptr_t f = base::Call<uintptr_t()>(game::Framework_instance)()) {
-            base::Call<void(uintptr_t)>(game::Framework_finishStartupLogo)(f);                  // the system takes its launch picture away
-            base::Call<void(uintptr_t, bool)>(game::GameFrameworkNx_requestChangeUseGPU)(f, true);     // so far pictures were drawn, but not shown
-        }
-    }
-    return true;
+    return Waits();
+}
+// Where that question is a part of the task that asks it (1.6.0), the task stands still instead.
+base::Hook<void(uintptr_t)> g_RootTask;
+void OnRootTask(uintptr_t task) {
+    if (Field<uint8_t>(task, game::RootTask_state) == game::kRootTaskLoaded && Waits()) return;
+    g_RootTask.original(task);
 }
 
 }  // namespace
@@ -89,6 +101,7 @@ void StartWorld() {
 void HoldStart(bool (*wait)()) {
     g_Wait = wait;
     g_StillLoading.Set(game::PreInitialize_stillLoading, OnStillLoading);
+    g_RootTask.Set(game::RootTask_calc, OnRootTask);
 }
 
 void OnFrame(void (*f)()) { if (g_Count < kMost) g_Functions[g_Count++] = f; else base::Log("botw::OnFrame: no room"); }
@@ -130,11 +143,11 @@ const char* MapName() {
 
 bool InPicture(float x, float y, float z, float& across, float& up, float& metres) {
     const uintptr_t mgr = base::Variable<uintptr_t>(game::var_CameraMgr);
-    const uintptr_t camera = mgr ? base::Call<uintptr_t(uintptr_t)>(game::CameraMgr_getLookAtCamera)(mgr) : 0;
-    const uintptr_t projection = mgr ? base::Call<uintptr_t(uintptr_t)>(game::CameraMgr_getProjection)(mgr) : 0;
-    if (!camera || !projection) return false;
-    const float* v = reinterpret_cast<const float*>(camera + game::Camera_view);
-    const float* p = reinterpret_cast<const float*>(projection + game::Projection_matrix);
+    const int which = mgr ? Field<int>(mgr, game::CameraMgr_current) : -1;
+    const uintptr_t camera = which == 0 || which == 1 ? Field<uintptr_t>(mgr, game::CameraMgr_cameras + 8 * static_cast<unsigned>(which)) : 0;
+    if (!camera) return false;
+    const float* v = &Field<const float>(camera, game::Camera_view);
+    const float* p = &Field<const float>(mgr, game::CameraMgr_projection + game::Projection_matrix);
     const float cx = v[0] * x + v[1] * y + v[2] * z + v[3], cy = v[4] * x + v[5] * y + v[6] * z + v[7];
     metres = -(v[8] * x + v[9] * y + v[10] * z + v[11]);
     if (!(metres > 0.3f)) return false;

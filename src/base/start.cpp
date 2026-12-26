@@ -14,7 +14,8 @@ void ModMain();                                // in the mod that uses this SDK
 
 extern "C" __attribute__((visibility("hidden"), used)) void ModuleStart() {
     if (!base::FindGame()) {
-        base::Log("this is not version %s of the game - doing nothing", game::kVersion);
+        if (game::g_Running) base::Log("not made for version %s of the game, only for %s - doing nothing", game::g_Running->name, MOD_VERSIONS);
+        else base::Log("unknown version of the game - doing nothing");
         return;
     }
     for (const Constructor* c = g_ConstructorsBegin; c != g_ConstructorsEnd; ++c) (*c)();

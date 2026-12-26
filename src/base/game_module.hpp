@@ -1,12 +1,13 @@
 #pragma once
 // Where the game's `main` is in memory. All addresses in game/addresses.hpp count from there.
 #include <cstdint>
+#include "game/layout.hpp"
 
 namespace base {
 
 inline uintptr_t g_Main = 0;               // set once at the start, never changed
 
-// Finds `main` by its build id. False if this isn't the version the target is for (game/version.hpp).
+// Finds `main` by its build id and picks the version's numbers. False if it is none the mod was built for: game::g_Running says which it is.
 bool FindGame();
 
 inline uintptr_t At(uint32_t offset) { return g_Main + offset; }
@@ -16,5 +17,8 @@ template <class Signature> inline Signature* Call(uint32_t offset) { return rein
 
 // Variable<T>(offset): something of the game's in `main` itself.
 template <class T> inline T& Variable(uint32_t offset) { return *reinterpret_cast<T*>(g_Main + offset); }
+
+// Slot<T>(game::slot_...): what the slot leads to. 1.6.0 has the thing itself where the others keep its address.
+template <class T> inline T* Slot(uint32_t offset) { return game::Has(game::kSlotsAreDirect) ? &Variable<T>(offset) : Variable<T*>(offset); }
 
 }  // namespace base

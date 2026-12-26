@@ -1,5 +1,6 @@
 #include "pad.hpp"
 #include "game/addresses.hpp"
+#include "game/layout.hpp"
 #include "hook.hpp"
 
 // The SDK's functions behind the three replaced imports. States: newest first.
@@ -72,15 +73,27 @@ int OnGetStates(T* out, int count, const uint32_t& id) {
     return got;
 }
 
+// Version 1.0.0's SDK asks for one state at a time.
+template <class T>
+void OnGetState(T* out, const uint32_t& id) {
+    nn::hid::GetNpadStates(out, 1, id);
+    Pass(out, 1, id);
+}
+template <class T>
+void Replace(uint32_t slot) {
+    if (game::Has(game::kManyPadStates)) ReplaceImport(slot, OnGetStates<T>);
+    else ReplaceImport(slot, OnGetState<T>);
+}
+
 }  // namespace
 
 void Start() {
     static bool s_Done = false;
     if (s_Done) return;
     s_Done = true;
-    ReplaceImport(game::slot_GetNpadStates_handheld, OnGetStates<nn::hid::NpadHandheldState>);
-    ReplaceImport(game::slot_GetNpadStates_joyDual, OnGetStates<nn::hid::NpadJoyDualState>);
-    ReplaceImport(game::slot_GetNpadStates_fullKey, OnGetStates<nn::hid::NpadFullKeyState>);
+    Replace<nn::hid::NpadHandheldState>(game::slot_GetNpadStates_handheld);
+    Replace<nn::hid::NpadJoyDualState>(game::slot_GetNpadStates_joyDual);
+    Replace<nn::hid::NpadFullKeyState>(game::slot_GetNpadStates_fullKey);
 }
 
 bool Held(Button b) { return Get(g_Buttons) & Mask(b); }

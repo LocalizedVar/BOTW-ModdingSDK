@@ -19,27 +19,25 @@ using namespace nvn;
 
 // ---- what the game has ----------------------------------------------------
 
-constexpr uint32_t kFrameworkCommands = 0x158;                 // sead::GameFrameworkNx: CommandBuffer*
 struct Graphics {                                              // sead::GraphicsNvn
-    uint8_t unknown[0x30];
-    Device* device;                                            // +0x30
-    uint8_t unknown38[0x18];
-    uint8_t* display;                                          // +0x50
-    TexturePool* textures() { return reinterpret_cast<TexturePool*>(reinterpret_cast<uintptr_t>(this) + 0x58); }
-    SamplerPool* samplers() { return reinterpret_cast<SamplerPool*>(reinterpret_cast<uintptr_t>(this) + 0x78); }
+    uint8_t start;
+    Device* device() { return *reinterpret_cast<Device**>(&start + game::Graphics_device); }
+    uint8_t* display() { return *reinterpret_cast<uint8_t**>(&start + game::Graphics_display); }
+    TexturePool* textures() { return reinterpret_cast<TexturePool*>(&start + game::Graphics_texturePool); }
+    SamplerPool* samplers() { return reinterpret_cast<SamplerPool*>(&start + game::Graphics_samplerPool); }
 };
 Graphics* TheGraphics() {
-    Graphics** const at = Variable<Graphics**>(game::slot_GraphicsNvn);
+    Graphics** const at = Slot<Graphics*>(game::slot_GraphicsNvn);
     return at ? *at : nullptr;
 }
 
 // The display buffer: the textures shown in turn, and which one is next.
 bool Target(const uint8_t* display, const Texture*& texture, Size& size) {
-    const int32_t index = *reinterpret_cast<const int32_t*>(display + 0x78);
-    const uint8_t count = display[0xa1];
+    const int32_t index = *reinterpret_cast<const int32_t*>(display + game::Display_index);
+    const uint8_t count = display[game::Display_count];
     if (index < 0 || index >= count || count > 4) return false;
-    texture = reinterpret_cast<const Texture* const*>(display + 0x80)[index];
-    size = {static_cast<int>(*reinterpret_cast<const float*>(display + 8)), static_cast<int>(*reinterpret_cast<const float*>(display + 0xc))};
+    texture = reinterpret_cast<const Texture* const*>(display + game::Display_textures)[index];
+    size = {static_cast<int>(*reinterpret_cast<const float*>(display + game::Display_size)), static_cast<int>(*reinterpret_cast<const float*>(display + game::Display_size + 4))};
     return texture && size.width > 0 && size.height > 0;
 }
 
@@ -195,9 +193,9 @@ const char* SetUp(Device* device) {
 
 void DrawPicture(CommandBuffer* commands) {
     Graphics* const graphics = TheGraphics();
-    if (!graphics || !graphics->device || !graphics->display || g_Stage == Stage::Broken) return;
+    if (!graphics || !graphics->device() || !graphics->display() || g_Stage == Stage::Broken) return;
     if (g_Stage == Stage::New) {
-        const char* wrong = SetUp(graphics->device);
+        const char* wrong = SetUp(graphics->device());
         g_Stage = wrong ? Stage::Broken : Stage::Works;
         Log("drawing %s%s", wrong ? "can't be set up: " : "is ready", wrong ? wrong : "");
         if (wrong) return;
@@ -205,7 +203,7 @@ void DrawPicture(CommandBuffer* commands) {
     }
     const Texture* target = nullptr;
     Size size{};
-    if (!Target(graphics->display, target, size)) return;
+    if (!Target(graphics->display(), target, size)) return;
 
     CommandBufferSetRenderTargets(commands, 1, &target, nullptr, nullptr, nullptr);
     CommandBufferSetViewport(commands, 0, 0, size.width, size.height);
@@ -244,7 +242,7 @@ void OnProcDraw(uint8_t* framework) {
         g_EndRecording = used;
         used = OnEndRecording;
     }
-    g_Main = *reinterpret_cast<CommandBuffer**>(framework + kFrameworkCommands);
+    g_Main = *reinterpret_cast<CommandBuffer**>(framework + game::Framework_commands);
     g_ProcDraw.original(framework);
     g_Main = nullptr;
 }

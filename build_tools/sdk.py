@@ -2,9 +2,9 @@
 
     sys.path.insert(0, os.path.join(SDK, 'build_tools'))
     import sdk
-    sdk.build(out='build/hello', name='Multiplayer', sources=['examples/hello', 'client'], include=['.'])
+    sdk.build(out='build/hello', name='Multiplayer', sources=['examples/hello', 'client'], include=['.'], versions=sdk.VERSIONS)
 
-out/exefs then holds subsdk9 and main.npdm. Needs devkitA64 (only its compiler, linker and headers)
+out/exefs then holds subsdk9 and main.npdm: one build for all the versions of the game it is made for. Needs devkitA64 (only its compiler, linker and headers)
 in C:/devkitPro or $DEVKITPRO_WIN.
 """
 import hashlib
@@ -20,7 +20,9 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import nso  # noqa: E402
 
-TARGETS = {'switch-1.9.0': ('SWITCH', '1.9.0')}       # folder in targets/: platform and game version in a release's name
+TARGETS = {'switch': 'SWITCH'}                        # folder in targets/: platform in a release's name
+VERSIONS = ('1.9.0', '1.8.2', '1.8.1', '1.6.0', '1.0.0')       # of the game, all that the SDK has the numbers of (targets/switch/game/version.hpp)
+DEFAULT = ('1.9.0',)                                  # what a mod is made for unless it says more: it may have numbers of its own
 GCC = os.path.join(os.environ.get('DEVKITPRO_WIN', 'C:/devkitPro'), 'devkitA64', 'bin', 'aarch64-none-elf-g++')
 MACHINE = ['-march=armv8-a+crc', '-mtune=cortex-a57', '-fPIC', '-mtp=tpidrro_el0']
 CODE = ['-std=gnu++20', '-O2', '-g0', '-fvisibility=hidden', '-fvisibility-inlines-hidden', '-ffunction-sections', '-fdata-sections',
@@ -36,8 +38,10 @@ def files_in(folders, ends):
     return [os.path.join(d, f) for folder in folders for d, _, names in sorted(os.walk(folder)) for f in sorted(names) if f.endswith(ends)]
 
 
-def build(out, name, sources, include=(), defines=(), target='switch-1.9.0'):
-    """name: in front of the mod's lines in the log. sources: folders. True if all went well."""
+def build(out, name, sources, include=(), defines=(), target='switch', versions=DEFAULT):
+    """name: in front of the mod's lines in the log. sources: folders. versions: of the game; in others the mod does nothing. True if all went well."""
+    if unknown := set(versions) - set(VERSIONS):
+        raise ValueError(f'no numbers for version {", ".join(sorted(unknown))}')
     spec = importlib.util.spec_from_file_location('npdm', os.path.join(ROOT, 'targets', target, 'npdm.py'))
     npdm = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(npdm)
@@ -46,10 +50,11 @@ def build(out, name, sources, include=(), defines=(), target='switch-1.9.0'):
     os.makedirs(os.path.join(out, 'exefs'), exist_ok=True)
     folders = [os.path.join(ROOT, 'src'), *map(os.path.abspath, sources)]
     # Tells one build from the next; the same sources always give the same.
-    seen = hashlib.sha256()
+    seen = hashlib.sha256(' '.join(versions).encode())
     for f in files_in(folders + [os.path.join(ROOT, 'targets', target)], ('.cpp', '.hpp', '.S')):
         seen.update(os.path.basename(f).encode() + open(f, 'rb').read())
-    names = [f'-DMOD_NAME="{name}"', f'-DMOD_MODULE="{name.lower()}"', f'-DBUILD_ID=0x{seen.hexdigest()[:8]}u', *defines]
+    names = [f'-DMOD_NAME="{name}"', f'-DMOD_MODULE="{name.lower()}"', f'-DBUILD_ID=0x{seen.hexdigest()[:8]}u',
+             f'-DMOD_VERSIONS="{" ".join(versions)}"', *defines]
     paths = [a for p in (os.path.join(ROOT, 'src'), os.path.join(ROOT, 'targets', target), *map(os.path.abspath, include)) for a in ('-I', p)]
 
     def compile_one(job):
@@ -78,14 +83,14 @@ def build(out, name, sources, include=(), defines=(), target='switch-1.9.0'):
     return True
 
 
-def release_name(project, version, target='switch-1.9.0', runs_on='EMU'):
-    """[Project]-[Project version]-[Platform]-[BOTW version]-EMU"""
-    return '-'.join((project, version, *TARGETS[target], runs_on))
+def release_name(project, version, target='switch', runs_on='EMU', versions=DEFAULT):
+    """[Project]-[Project version]-[Platform]-[BOTW version]-EMU; without the BOTW version if it is for several"""
+    return '-'.join((project, version, TARGETS[target], *(versions if len(versions) == 1 else ()), runs_on))
 
 
-def pack(out, folder, project, version, target='switch-1.9.0'):
+def pack(out, folder, project, version, target='switch', versions=DEFAULT):
     """Puts out/exefs into a release zip next to it, as `folder`/exefs. Returns its path."""
-    path = os.path.join(os.path.abspath(out), release_name(project, version, target) + '.zip')
+    path = os.path.join(os.path.abspath(out), release_name(project, version, target, versions=versions) + '.zip')
     with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as z:
         for f in ('subsdk9', 'main.npdm'):
             z.write(os.path.join(out, 'exefs', f), f'{folder}/exefs/{f}')

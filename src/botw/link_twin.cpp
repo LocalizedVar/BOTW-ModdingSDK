@@ -1,19 +1,11 @@
 #include "link_twin.hpp"
-#include "base/game_module.hpp"
 #include "base/hook.hpp"
-#include "base/log.hpp"
-#include "game/addresses.hpp"
-#include "game/layout.hpp"
 
 namespace botw {
 namespace {
 
 constexpr unsigned kMost = 32;
 LinkTwin* g_Twins[kMost];                                  // all that were ever made
-
-template <class T> T& Field(uintptr_t object, uint32_t at) { return *reinterpret_cast<T*>(object + at); }
-// A function from an object's table.
-template <class S> S* Method(uintptr_t object, uint32_t at) { return reinterpret_cast<S*>(Field<uintptr_t>(Field<uintptr_t>(object, 0), at)); }
 
 struct Factors { float x, y, z; };
 
@@ -26,15 +18,22 @@ void GetBone(uintptr_t unit, int bone, Matrix& m, Factors& f) { Method<void(uint
 void SetBone(uintptr_t unit, int bone, const Matrix& m, const Factors& f) { Method<void(uintptr_t, const Matrix*, const Factors*, int)>(unit, game::ModelUnit_setBone)(unit, &m, &f, bone); }
 
 uintptr_t WeaponsOf(uintptr_t actor) { return Method<uintptr_t(uintptr_t)>(actor, game::Actor_getWeapons)(actor); }
-uintptr_t WeaponIn(uintptr_t slots, int i) { return base::Call<uintptr_t(uintptr_t)>(game::ActorLink_getWeapon)(slots + game::WeaponSlots_link + game::WeaponSlots_stride * static_cast<unsigned>(i)); }
+ProcLink& WeaponLink(uintptr_t slots, int i) { return Field<ProcLink>(slots, game::WeaponSlots_link + game::WeaponSlots_stride * static_cast<unsigned>(i)); }
+uintptr_t WeaponIn(uintptr_t slots, int i) { return WeaponLink(slots, i).Actor(); }
 uint8_t& PutAway(uintptr_t slots, int i) { return Field<uint8_t>(slots, game::WeaponSlots_putAway + game::WeaponSlots_stride * static_cast<unsigned>(i)); }
 
-struct ProcLink { uintptr_t data; int32_t id; bool counted; };             // act::BaseProcLink
-struct ProcHandle { uintptr_t unit; bool failed; };                       // act::BaseProcHandle
-uintptr_t Linked(const ProcLink& l) {
-    return l.data && base::Call<bool(const ProcLink*)>(game::BaseProcLink_hasProc)(&l) ? Field<uintptr_t>(l.data, game::BaseProcLinkData_proc) : 0;
-}
 ProcLink& ClothLink(uintptr_t clothes, int i) { return Field<ProcLink>(clothes, game::PlayerArmors_links + sizeof(ProcLink) * static_cast<unsigned>(i)); }
+
+ProcHandle& ClothHandle(uintptr_t clothes, int i) { return Field<ProcHandle>(clothes, game::PlayerArmors_handles + sizeof(ProcHandle) * static_cast<unsigned>(i)); }
+
+// Else it may never fade in. The game does it for Link, too.
+void ShowAtOnce(uintptr_t actor) {
+    if (Field<int>(actor, game::Actor_isGoing)) return;
+    Field<float>(actor, game::Actor_opacity) = 1;
+    Field<float>(actor, game::Actor_fade) = 0;
+    Field<uint8_t>(actor, game::Actor_noFade) = 1;
+    Field<uint8_t>(actor, game::Actor_shown) = 1;
+}
 
 template <size_t N> void Copy(char (&to)[N], const char* from) { size_t i = 0; for (; from && from[i] && i + 1 < N; ++i) to[i] = from[i]; to[i] = 0; }
 bool Equal(const char* a, const char* b) { for (; *a && *a == *b; ++a, ++b) {} return *a == *b; }
@@ -54,7 +53,7 @@ bool LinkLook(Look& out) {
     if (!clothes || !slots) return false;
     out = {};
     for (int i = 0; i < Look::kClothes; ++i) {
-        const uintptr_t a = Linked(ClothLink(clothes, i));
+        const uintptr_t a = ClothLink(clothes, i).Actor();
         out.dye[i] = 255;
         if (!a) continue;
         Copy(out.clothes[i], Field<const char*>(a, game::Actor_name));
@@ -112,9 +111,19 @@ struct TwinHooks {
     static inline base::Hook<void(uintptr_t)> Scale;
     static void OnScale(uintptr_t weapon) {
         if (!Of(Method<uintptr_t(uintptr_t)>(weapon, game::Weapon_getHolder)(weapon))) { Scale.original(weapon); return; }
+        AsOnLink(weapon);
+    }
+    static void AsOnLink(uintptr_t weapon) {
         const uintptr_t all = Field<uintptr_t>(Field<uintptr_t>(weapon, game::Actor_params), 0xa8);        // as the game itself does it for Link
         const float k = Field<float>(Field<uintptr_t>(Field<uintptr_t>(all, 0x2b8), Field<uint32_t>(all, 0x2b0) > 9 ? 0x48 : 0), 0x50);
         for (uint32_t i = 0; i < 12; i += 4) Field<float>(weapon, game::Actor_scale + i) = Field<float>(weapon, game::Weapon_ownScale + i) * k;
+    }
+
+    // Where that function is a part of the weapon's frame (1.6.0): after it.
+    static inline base::Hook<void(uintptr_t)> WeaponFrame;
+    static void OnWeaponFrame(uintptr_t weapon) {
+        WeaponFrame.original(weapon);
+        if (Of(Method<uintptr_t(uintptr_t)>(weapon, game::Weapon_getHolder)(weapon))) AsOnLink(weapon);
     }
 
     // When any of these actors goes, the game forgets the one of the inventory, whichever it was.
@@ -149,6 +158,7 @@ void StartTwins() {
     TwinHooks::Bind.Set(game::ArmorBase_bindModelToPauseMenuSceneIfNeeded, TwinHooks::OnBind);
     TwinHooks::Free.Set(game::PauseMenuPlayer_freeResources, TwinHooks::OnFree);
     TwinHooks::Scale.Set(game::Weapon_updateScaleForHolder, TwinHooks::OnScale);
+    TwinHooks::WeaponFrame.Set(game::Weapon_calc, TwinHooks::OnWeaponFrame);
 }
 
 // ---- a twin ----------------------------------------------------------------
@@ -192,12 +202,12 @@ void LinkTwin::Dress() {
     const uintptr_t clothes = reinterpret_cast<uintptr_t>(m_Clothes);
     base::Call<void(uintptr_t)>(game::PlayerArmors_updatePendingArmorCreation)(clothes);
     for (int i = 0; i < Look::kClothes; ++i) {
-        const uintptr_t c = Linked(ClothLink(clothes, i));
+        const uintptr_t c = ClothLink(clothes, i).Actor();
         if (c) Field<uint32_t>(c, game::Actor_flags) &= ~game::Actor_onlyInMenu;
-        if (c && c != m_Shown[i]) base::Call<void(uintptr_t)>(game::Actor_showAtOnce)(c);      // else it may never fade in. The game does it for Link, too
+        if (c && c != m_Shown[i]) ShowAtOnce(c);
         m_Shown[i] = c;
     }
-    if (!base::Call<bool(uintptr_t)>(game::PlayerArmors_hasNoPendingArmorCreate)(clothes)) return;
+    for (int i = 0; i < Look::kClothes; ++i) if (const ProcHandle& h = ClothHandle(clothes, i); h.unit || h.failed) return;     // one after the other
     const uintptr_t heap = Field<uintptr_t>(base::Variable<uintptr_t>(game::var_ActorHeaps), game::ActorHeaps_heap);
     for (int i = 0; i < Look::kClothes; ++i) {
         if (m_Has.dye[i] == m_Look.dye[i] && Equal(m_Has.clothes[i], m_Look.clothes[i])) continue;
@@ -208,8 +218,8 @@ void LinkTwin::Dress() {
                 clothes, i, m_Has.clothes[i], m_Has.dye[i] == 255 ? -1 : m_Has.dye[i], heap, false);
         } else {
             ProcLink& l = ClothLink(clothes, i);
-            if (const uintptr_t c = Linked(l)) base::Call<bool(uintptr_t, int)>(game::BaseProc_deleteLater)(c, 2);
-            if (l.data) base::Call<void(ProcLink*)>(game::BaseProcLink_reset)(&l);
+            if (const uintptr_t c = l.Actor()) DeleteLater(c);
+            l.Reset();
         }
     }
 }
@@ -218,7 +228,11 @@ void LinkTwin::Arm(int i) {
     const uintptr_t slots = WeaponsOf(m_Actor);
     if (!slots) return;
     if (!Equal(m_Has.weapon[i], m_Look.weapon[i])) {
-        if (m_Holds[i]) base::Call<void(uintptr_t, int)>(game::WeaponSlots_resetWeapon)(slots, i);
+        if (m_Holds[i]) {
+            const uintptr_t w = WeaponIn(slots, i);
+            if (w && Field<uint8_t>(w, game::BaseProc_state) == game::kStateCalc) Method<void(uintptr_t)>(w, game::Weapon_letGo)(w);
+            WeaponLink(slots, i).Reset();
+        }
         m_Holds[i] = false;
         m_Weapon[i].Remove();
         Copy(m_Has.weapon[i], m_Look.weapon[i]);
@@ -257,11 +271,11 @@ void LinkTwin::Undress() {
     m_Actor = 0;
     const uintptr_t clothes = reinterpret_cast<uintptr_t>(m_Clothes);
     for (int i = 0; m_ClothesMade && i < Look::kClothes; ++i) {
-        ProcHandle& h = Field<ProcHandle>(clothes, game::PlayerArmors_handles + sizeof(ProcHandle) * static_cast<unsigned>(i));
-        if (h.unit || h.failed) base::Call<void(ProcHandle*)>(game::BaseProcHandle_deleteProc)(&h);
+        ProcHandle& h = ClothHandle(clothes, i);
+        if (h.unit || h.failed) h.Delete();
         ProcLink& l = ClothLink(clothes, i);
-        if (const uintptr_t c = Linked(l)) base::Call<bool(uintptr_t, int)>(game::BaseProc_deleteLater)(c, 2);
-        if (l.data) base::Call<void(ProcLink*)>(game::BaseProcLink_reset)(&l);
+        if (const uintptr_t c = l.Actor()) DeleteLater(c);
+        l.Reset();
     }
     for (Puppet& w : m_Weapon) w.Remove();
     for (uintptr_t& s : m_Shown) s = 0;

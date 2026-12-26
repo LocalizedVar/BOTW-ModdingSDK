@@ -1,59 +1,66 @@
 #include "puppet.hpp"
-#include "base/game_module.hpp"
+#include <cstddef>
 #include "base/log.hpp"
-#include "game/addresses.hpp"
-#include "game/layout.hpp"
 #include "text.hpp"
 
 namespace botw {
+namespace {
+
+// act::InstParamPack with one entry, "@M": where the actor starts. The game's function for adding one is a part of its callers in 1.6.0.
+struct alignas(16) StartsAt {
+    const void* vtable = base::Slot<const uint8_t>(game::slot_InstParamPackVtable) + 0x10;
+    uintptr_t unused = 0;
+    uint16_t entries = 1, used = sizeof(const char*) + 1 + sizeof(Matrix);
+    uint8_t data[0xEC] = {};                               // 0xC0 of them are for entries: a name, one byte for the kind, the value
+    explicit StartsAt(const Matrix& at) {
+        const char* name = "@M";
+        __builtin_memcpy(data, &name, sizeof(name));
+        data[sizeof(name)] = game::kParamMatrix;
+        __builtin_memcpy(data + sizeof(name) + 1, &at, sizeof(at));
+    }
+};
+static_assert(offsetof(StartsAt, data) == 0x14);
+
+}  // namespace
 
 bool Puppet::Make(const char* actor, const Matrix& at) {
-    if (m_Asked || Any()) return false;                    // one that is being deleted counts, too: wait until it is gone
-    if (m_Link.data) base::Call<void(Link*)>(game::BaseProcLink_reset)(&m_Link);
+    if (m_Asked || m_Link.Actor()) return false;           // one that is being deleted counts, too: wait until it is gone
+    m_Link.Reset();
     const uintptr_t creator = base::Variable<uintptr_t>(game::var_ActorCreator), heaps = base::Variable<uintptr_t>(game::var_ActorHeaps);
     if (!creator || !heaps) return false;
-    struct alignas(16) Params { const void* vtable; uintptr_t unused; uint8_t buffer[0xF0]; } params{};
-    params.vtable = base::Variable<const uint8_t*>(game::slot_InstParamPackVtable) + 0x10;
-    base::Call<void(void*)>(game::InstParamPack_clear)(params.buffer);
-    const Text name("@M");
-    base::Call<void(void*, const void*, const Text*, int, int)>(game::InstParamPack_add)(params.buffer, &at, &name, sizeof(at), game::kParamMatrix);
+    StartsAt params(at);
     m_Handle = {};
     m_Unwanted = false;
     m_Playing = nullptr;
-    m_Asked = base::Call<bool(uintptr_t, const char*, uintptr_t, Handle*, void*, void*, int)>(game::ActorCreator_requestCreateActor)(
-        creator, actor, *reinterpret_cast<uintptr_t*>(heaps + game::ActorHeaps_heap), &m_Handle, &params, nullptr, 1);
+    m_Asked = base::Call<bool(uintptr_t, const char*, uintptr_t, ProcHandle*, void*, void*, int)>(game::ActorCreator_requestCreateActor)(
+        creator, actor, Field<uintptr_t>(heaps, game::ActorHeaps_heap), &m_Handle, &params, nullptr, 1);
     if (!m_Asked) base::Log("puppet %s: the game refuses to make it", actor);
     return m_Asked;
 }
 
 void Puppet::Update() {
     if (!m_Asked) return;
-    if (base::Call<bool(const Handle*)>(game::BaseProcHandle_hasFailed)(&m_Handle)) {
+    if (m_Handle.HasFailed()) {
         base::Log("puppet: the game couldn't make it");
-        base::Call<void(Handle*)>(game::BaseProcHandle_deleteProc)(&m_Handle);
+        m_Handle.Delete();
         m_Asked = false;
         return;
     }
-    if (!m_Handle.unit || *reinterpret_cast<const int*>(m_Handle.unit + game::BaseProcUnit_status) != game::kUnitReady) return;
+    if (!m_Handle.Ready()) return;
     m_Asked = false;
-    const uintptr_t actor = base::Call<uintptr_t(Handle*)>(game::BaseProcHandle_releaseAndWake)(&m_Handle);
+    const uintptr_t actor = base::Call<uintptr_t(ProcHandle*)>(game::BaseProcHandle_releaseAndWake)(&m_Handle);
     if (!actor) return;
-    if (m_Unwanted) { base::Call<bool(uintptr_t, int)>(game::BaseProc_deleteLater)(actor, 2); return; }
-    base::Call<bool(Link*, uintptr_t, bool)>(game::BaseProcLink_acquire)(&m_Link, actor, false);
-}
-
-uintptr_t Puppet::Any() const {
-    if (!m_Link.data || !base::Call<bool(const Link*)>(game::BaseProcLink_hasProc)(&m_Link)) return 0;
-    return *reinterpret_cast<const uintptr_t*>(m_Link.data + game::BaseProcLinkData_proc);
+    if (m_Unwanted) { DeleteLater(actor); return; }
+    base::Call<bool(ProcLink*, uintptr_t, bool)>(game::BaseProcLink_acquire)(&m_Link, actor, false);
 }
 
 // After its release it takes the game a frame or two to start it: until then it is still on its way.
 uintptr_t Puppet::Actor() const {
-    const uintptr_t a = Any();
-    return a && *reinterpret_cast<const uint8_t*>(a + game::BaseProc_state) == game::kStateCalc ? a : 0;
+    const uintptr_t a = m_Link.Actor();
+    return a && Field<uint8_t>(a, game::BaseProc_state) == game::kStateCalc ? a : 0;
 }
 
-bool Puppet::OnItsWay() const { return m_Asked || (Any() && !Actor()); }
+bool Puppet::OnItsWay() const { return m_Asked || (m_Link.Actor() && !Actor()); }
 
 bool Puppet::Here() const { return Actor() != 0; }
 
@@ -63,8 +70,7 @@ void Puppet::Move(const Matrix& to) {
 
 void Puppet::Play(const char* animation) {
     if (animation == m_Playing) return;
-    const uintptr_t a = Actor();
-    const uintptr_t list = a ? *reinterpret_cast<const uintptr_t*>(a + game::Actor_asList) : 0;
+    const uintptr_t a = Actor(), list = a ? Field<uintptr_t>(a, game::Actor_asList) : 0;
     if (!list) return;
     const Text name(animation);
     base::Call<void(uintptr_t, const Text*, float)>(game::ASList_setASByName)(list, &name, -1.0f);
@@ -72,15 +78,14 @@ void Puppet::Play(const char* animation) {
 }
 
 void Puppet::Leave() {
-    if (m_Link.data) base::Call<void(Link*)>(game::BaseProcLink_reset)(&m_Link);
+    m_Link.Reset();
     m_Playing = nullptr;
 }
 
 void Puppet::Remove() {
     if (m_Asked) m_Unwanted = true;                        // it is deleted as soon as it is there
-    if (const uintptr_t a = Any()) base::Call<bool(uintptr_t, int)>(game::BaseProc_deleteLater)(a, 2);
-    if (m_Link.data) base::Call<void(Link*)>(game::BaseProcLink_reset)(&m_Link);
-    m_Playing = nullptr;
+    if (const uintptr_t a = m_Link.Actor()) DeleteLater(a);
+    Leave();
 }
 
 }  // namespace botw
