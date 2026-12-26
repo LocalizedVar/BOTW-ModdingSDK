@@ -49,8 +49,8 @@ def build(out, name, sources, include=(), defines=(), target='switch', versions=
     os.makedirs(os.path.join(out, 'obj'), exist_ok=True)
     os.makedirs(os.path.join(out, 'exefs'), exist_ok=True)
     folders = [os.path.join(ROOT, 'src'), *map(os.path.abspath, sources)]
-    # Tells one build from the next; the same sources always give the same.
-    seen = hashlib.sha256(' '.join(versions).encode())
+    # Tells one build from the next, a test build (defines) from a normal one; the same sources always give the same.
+    seen = hashlib.sha256(repr((name, tuple(versions), tuple(defines))).encode())
     for f in files_in(folders + [os.path.join(ROOT, 'targets', target)], ('.cpp', '.hpp', '.S')):
         seen.update(os.path.basename(f).encode() + open(f, 'rb').read())
     names = [f'-DMOD_NAME="{name}"', f'-DMOD_MODULE="{name.lower()}"', f'-DBUILD_ID=0x{seen.hexdigest()[:8]}u',
