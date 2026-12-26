@@ -1,14 +1,11 @@
 // The one piece of the hooks that can go wrong quietly: moving an instruction.
 // Every stub is run by a small interpreter; it must end where the original
 // instruction would have led, with the same registers.
-#include <cstdio>
-#include <cstring>
 #include <utility>
 #include "base/arm64.hpp"
 
 using namespace base::arm64;
 
-static int g_Fails = 0;
 static constexpr uint64_t kAt = 0x80006000ABCull & ~3ull, kStub = 0x80006000ABCull + 0x3000000 & ~7ull;
 
 struct Cpu {

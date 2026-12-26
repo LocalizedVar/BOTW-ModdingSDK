@@ -1,11 +1,7 @@
 // A pose has to come out of its bytes as it went in, and any bytes must give one that does no harm.
-#include <cstdio>
-#include <cstring>
 #include <random>
 #include "botw/pose.hpp"
 using namespace botw;
-static int g_Fails = 0;
-static void Check(bool ok, const char* what) { printf("%s  %s\n", ok ? "ok  " : "FAIL", what); if (!ok) ++g_Fails; }
 static float Angle(const Turn& a, const Turn& b) {         // degrees between two turns
     const float d = std::fabs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w);
     return 2 * std::acos(d > 1 ? 1 : d) * 57.29578f;
@@ -13,7 +9,13 @@ static float Angle(const Turn& a, const Turn& b) {         // degrees between tw
 int main() {
     std::mt19937 r(1);
     std::normal_distribution<float> g;
-    const auto any = [&] { for (;;) { const Turn t{g(r), g(r), g(r), g(r)}; const float l = std::sqrt(t.x * t.x + t.y * t.y + t.z * t.z + t.w * t.w); if (l > 0.1f) return Turn{t.x / l, t.y / l, t.z / l, t.w / l}; } };
+    const auto any = [&] {
+        for (;;) {
+            const Turn t{g(r), g(r), g(r), g(r)};
+            const float l = std::sqrt(t.x * t.x + t.y * t.y + t.z * t.z + t.w * t.w);
+            if (l > 0.1f) return Turn{t.x / l, t.y / l, t.z / l, t.w / l};
+        }
+    };
     float worst = 0, matrix = 0, shift = 0;
     bool same = true;
     for (int k = 0; k < 2000; ++k) {
