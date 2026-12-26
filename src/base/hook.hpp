@@ -31,12 +31,17 @@ public:
     // Nothing to do where this version has no such function: the feature then has another way.
     bool Set(uint32_t offset, Function ours) {
         if (!game::Has(offset)) return false;
+        if (original) return ours == m_Ours;   // set before: a second time `original` would lead back to ours, without end
         void* o = nullptr;
         const bool ok = detail::Redirect(offset, reinterpret_cast<void*>(ours), o);
         original = reinterpret_cast<Function>(o);
+        if (ok) m_Ours = ours;
         return ok;
     }
     Function original = nullptr;               // null until the hook is set
+
+private:
+    Function m_Ours = nullptr;
 };
 
 // Makes the game call `ours` for a function it imports from the SDK. `slot` is where
