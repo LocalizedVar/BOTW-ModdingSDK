@@ -18,10 +18,11 @@ unsigned g_Count = 0;
 base::Hook<void(void*)> g_Calc;
 base::Hook<void(uintptr_t)> g_LinkMoves;
 uintptr_t g_Link = 0;
-uint64_t g_LinkSeen = 0;
+uint32_t g_Frame = 1, g_LinkSeen = 0;              // the game's frames, and in which one he moved last; 0 never
 Matrix g_LinkAt{};
 
 void OnCalc(void* manager) {
+    __atomic_fetch_add(&g_Frame, 1u, __ATOMIC_RELAXED);
     for (unsigned i = 0; i < g_Count; ++i) g_Functions[i]();
     g_Calc.original(manager);
 }
@@ -31,7 +32,7 @@ void OnLinkMoves(uintptr_t player) {
     if (!player) return;
     g_LinkAt = *reinterpret_cast<const Matrix*>(player + game::Actor_matrix);
     g_Link = player;
-    __atomic_store_n(&g_LinkSeen, base::Ticks(), __ATOMIC_RELEASE);
+    __atomic_store_n(&g_LinkSeen, __atomic_load_n(&g_Frame, __ATOMIC_RELAXED), __ATOMIC_RELEASE);
 }
 
 bool Sane(const Matrix& at) {
@@ -39,8 +40,12 @@ bool Sane(const Matrix& at) {
     return true;
 }
 
-// The hook on Link stops being called while he is away and while the game is paused.
-bool LinkSeen() { const uint64_t t = __atomic_load_n(&g_LinkSeen, __ATOMIC_ACQUIRE); return t && base::Ticks() - t < base::kTicksPerSecond / 4; }
+// The hook on Link stops being called while he is away. Counted in frames, not in time: one slow frame doesn't make him go.
+bool LinkSeen() {
+    constexpr uint32_t kFramesWithout = 8;     // about a quarter of a second
+    const uint32_t seen = __atomic_load_n(&g_LinkSeen, __ATOMIC_ACQUIRE);
+    return seen && __atomic_load_n(&g_Frame, __ATOMIC_RELAXED) - seen <= kFramesWithout;
+}
 
 // Sine and cosine; no maths library is linked.
 void SineCosine(float a, float& s, float& c) {
