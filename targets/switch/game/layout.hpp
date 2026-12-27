@@ -49,7 +49,7 @@ inline constexpr uint32_t Actor_params = 0x570;            // its general parame
 inline constexpr uint32_t Actor_scale = 0x418;             // 3 floats
 inline constexpr uint32_t Actor_isGoing = 0x694;           // int, 0: it isn't
 inline constexpr uint32_t Actor_opacity = 0x4ec, Actor_fade = 0x4f8, Actor_noFade = 0x68e, Actor_shown = 0x68b;       // 2 floats, 2 bytes
-inline constexpr Number Actor_getWeapons{0x310, 0x310, 0x310, 0x308};          // from here on: places in the actor's table of functions
+inline constexpr Number Actor_getWeapons{0x310, 0x310, 0x310, 0x308};          // this and those down to letGo: places in the table of functions
 inline constexpr Number Actor_getArmors{0x318, 0x318, 0x318, 0x310};
 inline constexpr Number Actor_afterPose{0x398, 0x398, 0x398, 0x390};           // may change the pose after the animation; does nothing by itself
 inline constexpr Number Actor_controlBones{0x490, 0x490, 0x490, 0x478};
@@ -57,7 +57,7 @@ inline constexpr Number CombatActor_equipWeapon{0x520, 0x520, 0x520, 0x508};
 inline constexpr Number Weapon_getHolder{0x4a0, 0x4a0, 0x4a0, 0x488};
 inline constexpr Number Weapon_letGo{0x570, 0x570, 0x570, 0x558};
 inline constexpr uint32_t Actor_tableSize = 0x700;         // more than any we copy has
-inline constexpr uint32_t ModelUnit_getBoneCount = 0x30, ModelUnit_setBone = 0x48, ModelUnit_getBone = 0x60;      // likewise
+inline constexpr uint32_t ModelUnit_getBoneCount = 0x30, ModelUnit_setBone = 0x48, ModelUnit_getBone = 0x60;      // in the table of a model's unit
 inline constexpr uint32_t Model_units = 0x40;
 inline constexpr uint32_t Weapon_ownScale = 0xd5c;         // 3 floats
 inline constexpr uint32_t ArmorBase_dye = 0x858;           // int, -1 none

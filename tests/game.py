@@ -2,7 +2,8 @@
 
 Builds tests/game, a mod that goes through the SDK by itself, and runs it in Eden in each version of the game. Must end with ALL OK.
 The folder has to be a copy of Eden with a `user` folder of its own, with a save in it and the updates installed: the test loads that save, moves Link
-and opens chests. Pictures of what only an eye can judge, and the logs, go to build/game. --keep: doesn't build again.
+and opens chests, and puts the save back afterwards. It also deletes all mods of the game there, lets it run twice as fast and switches updates off and on;
+that stays so. Pictures of what only an eye can judge, and the logs, go to build/game. --keep: doesn't build again.
 --from=14: leaves out the steps from 2 to 13, while working on one. It doesn't count as a test of the SDK.
 """
 import ctypes
@@ -171,7 +172,7 @@ def main():
     ok = []
     for v in args[2:] or sdk.VERSIONS:
         good = None
-        for _ in range(8):                                 # 1.0.0 needs 36-bit addresses, and with those Eden often stops while starting, also without a mod
+        for _ in range(8):                                 # 1.0.0 often stops while starting, also without a mod: README
             good = run(os.path.abspath(args[0]), args[1], v)
             if good is not None:
                 break

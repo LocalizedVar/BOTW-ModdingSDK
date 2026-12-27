@@ -1,4 +1,5 @@
-// The calls into the game on a PC: the game is a piece of memory, and its functions are jumps to the ones below. Only in the column of 1.9.0.
+// The calls into the game on a PC: the game is a piece of memory, and its functions are jumps to the ones below. calls_test <column>.
+#define MOD_VERSIONS "1.8.2 1.0.0"
 #include <windows.h>
 #undef min
 #undef max
@@ -9,11 +10,9 @@
 // Each file has names of its own that others have, too.
 #define g_Calc g_WorldCalc
 #define OnCalc OnWorldCalc
-#define Sane SaneMatrix
 #define kMost kMostFunctions
 #include "botw/world.cpp"
 #undef kMost
-#undef Sane
 #undef OnCalc
 #undef g_Calc
 #include "botw/actors.cpp"
@@ -21,6 +20,8 @@
 #include "botw/link.cpp"
 #include "botw/map.cpp"
 #include "botw/puppet.cpp"
+#include "botw/items.cpp"
+#include "game/version.hpp"
 #define kMost kMostTwins
 #include "botw/link_twin.cpp"
 #undef kMost
@@ -51,10 +52,16 @@ bool ReplaceSlot(uint32_t, void*) { return true; }
 }  // namespace detail
 }  // namespace base
 namespace nn::oe { void FinishStartupLogo() {} }
+namespace nn::os {
+static int g_Locks = 0;
+void LockMutex(MutexType*) { ++g_Locks; }
+void UnlockMutex(MutexType*) { --g_Locks; }
+}  // namespace nn::os
 
 // ---- the game ----
 static uint8_t* g_Memory;
 template <class F> static void Function(uint32_t at, F* f) {               // mov rax, f; jmp rax
+    if (!game::Has(at)) return;                            // this version has another way
     uint8_t* const p = g_Memory + at;
     const uint8_t code[12] = {0x48, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xE0};
     memcpy(p, code, sizeof(code));
@@ -71,6 +78,12 @@ static int g_Life = 12;
 static bool g_LinkIsThere = true;
 static botw::Matrix g_Moved;
 static unsigned g_Moves = 0;
+static uint8_t g_Flags[0x1000];                            // what keeps the flags
+static bool g_Locked = false;
+static void Lock(bool locked) {
+    g_Locked = locked;
+    if (game::Has(game::GdtManager_how)) g_Flags[game::GdtManager_how + 2] = locked;
+}
 
 static void Frame() {
     g_Now += base::kTicksPerSecond / 30;
@@ -83,7 +96,11 @@ static void Load(std::map<std::string, int> save) { g_Save = g_Between = g_Writt
 static void Frames(int n) { while (n--) Frame(); }
 static void Place(float x, float y, float z) { Put(g_Player, game::Actor_matrix, botw::Standing(x, y, z, 0)); }
 
-static constexpr uintptr_t kSet = 0x5e7;                   // stands for the set of flags the game reads from
+static constexpr uintptr_t kSet = 0x5e7, kOther = 0x5e6;   // stand for the set of flags the game reads from, and the one it only writes to
+static bool Write(const botw::Text* name, int v) {
+    if (!g_Locked) g_Written[name->characters] = v;
+    return !g_Locked;
+}
 
 static void Begin() {
     g_Memory = static_cast<uint8_t*>(VirtualAlloc(nullptr, 0x3000000, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE));
@@ -95,17 +112,20 @@ static void Begin() {
         *to = g_Save[name->characters] != 0;
         return true;
     });
-    Function(game::setBoolByKey, +[](bool v, const botw::Text* name, bool) { g_Written[name->characters] = v; return true; });
+    Function(game::setBoolByKey, +[](bool v, const botw::Text* name, bool) { return Write(name, v); });
     Function(game::TriggerParam_getS32, +[](uintptr_t set, int* to, const botw::Text* name, bool checked) {
         if (set != kSet || checked) return false;
         *to = g_Save[name->characters];
         return true;
     });
-    static uint8_t s_Flags[0x1000];
-    static uintptr_t s_Set = kSet;
-    Put(g_Memory, game::var_GdtManager, Address(s_Flags));
-    Put(s_Flags, game::GdtManager_sets + 8, Address(&s_Set));
-    Function(game::setS32ByKey, +[](int v, const botw::Text* name, bool) { g_Written[name->characters] = v; return true; });
+    static uintptr_t s_Set = kSet, s_Other = kOther;
+    Put(g_Memory, game::var_GdtManager, Address(g_Flags));
+    Put(g_Flags, game::GdtManager_sets, Address(&s_Other));
+    Put(g_Flags, game::GdtManager_sets + 8, Address(&s_Set));
+    if (game::Has(game::GdtManager_how)) g_Flags[game::GdtManager_how + 1] = 1;
+    Function(game::setS32ByKey, +[](int v, const botw::Text* name, bool) { return Write(name, v); });
+    Function(game::TriggerParam_setBool, +[](uintptr_t set, bool v, const botw::Text* name, bool, bool) { return set == kOther || Write(name, v); });
+    Function(game::TriggerParam_setS32, +[](uintptr_t set, int v, const botw::Text* name, bool) { return set == kOther || Write(name, v); });
     Function(game::Player_setMtx, +[](uintptr_t, const botw::Matrix* to, bool, bool) { g_Moved = *to; ++g_Moves; });
     Put(g_Player, 0, Address(g_Table));
     g_Table[game::Actor_getLife / 8] = Address(reinterpret_cast<void*>(+[](uintptr_t) { return &g_Life; }));
@@ -162,6 +182,20 @@ static void RupeesTest() {
     Check(Rupees() == 5000 && g_Written["CurrentRupee"] == 5000, "another save has its own");
 }
 
+static void LockedTest() {
+    using namespace botw;
+    Load({{"CurrentRupee", 110}, {"MaxHartValue", 20}});
+    Frames(20);
+    const int most = MostHearts();
+    Lock(true);
+    Check(!SetNumber("CurrentRupee", 3) && !SetFlag("A", true) && !AddRupees(50) && Rupees() == 110 && !OpenChest("MainField_TBox_Field_Stone_1"),
+          "while the flags are locked nobody gets a yes");
+    if (!game::Has(game::PlayerInfo_setMaxHeartValue)) Check(!SetMostHearts(24) && MostHearts() == most, "... nor another heart");
+    Lock(false);
+    Frames(20);
+    Check(Rupees() == 110 && AddRupees(50) && Rupees() == 160 && OpenChest("MainField_TBox_Field_Stone_1"), "and afterwards it works");
+}
+
 static void HeartsTest() {
     using namespace botw;
     Check(MostHearts() == 20 && SetHearts(99) && g_Life == 20 && SetHearts(-3) && g_Life == 1 && SetHearts(7) && Hearts() == 7, "hearts, from 1 to the most");
@@ -170,7 +204,8 @@ static void HeartsTest() {
         s_Most = v;
         Put(g_Info, game::PlayerInfo_maxLife, 1.0f * v);
     });
-    Check(!SetMostHearts(0) && !SetMostHearts(6) && !SetMostHearts(124) && SetMostHearts(4) && s_Most == 4 && Hearts() == 4,
+    Check(!SetMostHearts(0) && !SetMostHearts(6) && !SetMostHearts(124) && SetMostHearts(4) && MostHearts() == 4 && Hearts() == 4 &&
+          (s_Most == 4 || g_Written["MaxHartValue"] == 4),
           "whole ones only, and no more than that");
     g_Life = 0;
     Check(!SetHearts(4) && Hearts() == 0, "who has none left stays down");
@@ -205,7 +240,7 @@ static void MapTest() {
     type.characters = "MainField";
     static std::string s_Square, s_Spot;
     Function(game::startWarpDemo, +[](const char* square, const char* spot, void*) { s_Square = square; s_Spot = spot; });
-    const auto square = [](float x, float z) { s_Square.clear(); return Warp(x, 100, z) ? s_Square.substr(10) : "none"; };
+    const auto square = [](float x, float z) { s_Square.clear(); g_Departs = 0; return Warp(x, 100, z) ? s_Square.substr(10) : "none"; };
     Place(9000, 0, 9000);
     Frame();
     Check(square(-4999, -3999) == "A-1" && square(-1, -1) == "E-4" && square(0, 0) == "F-5" && square(4999, 3999) == "J-8" &&
@@ -213,8 +248,24 @@ static void MapTest() {
     float at[6] = {};
     const Text spot(s_Spot.c_str()), other("Somewhere");
     Check(OnPosition(0, &spot, at, nullptr, nullptr) && at[0] == 5500 && at[1] == 100 && at[2] == 4500 && at[4] == 0, "the game asks where that is");
+    at[0] = 0;
+    Check(OnPosition160(&spot, at, nullptr, nullptr) && at[0] == 5500, "... also as 1.6.0 does");
     Place(0, 0, 0);
     Frame();
+    g_Departs = 0;
+    g_Moves = 0;
+    const bool first = Warp(3000, 100, 3000);
+    s_Square.clear();
+    Check(first && !Warp(50, 5, 0) && !Warp(-3000, 0, 0) && s_Square.empty() && g_Spot[0] == 3000, "one journey at a time");
+    Frames(10);
+    g_LinkIsThere = false;
+    Frames(700);
+    const bool away = Warp(50, 5, 0);
+    g_LinkIsThere = true;
+    Frames(3);
+    Check(!away && !g_Moves && Warp(50, 5, 0) && Warp(3000, 100, 3000), "and when he is back, the next");
+    Frames(601);
+    Check(Warp(50, 5, 0), "also if the game never began it");
 
     static uint8_t map[0x4000], stamps[3][0x100];
     static uintptr_t list[3];
@@ -285,27 +336,51 @@ static void WeatherTest() {
 static int g_ToOpened = 0, g_Answers = 0;
 static botw::May g_Answer = botw::May::Yes;
 struct Chest {
-    uint8_t actor[0x1000] = {}, ai[0x400] = {};
+    uint8_t actor[0x1000] = {}, ai[0x400] = {}, object[0x100] = {}, body[0x100] = {};
+    uintptr_t item[2] = {0, Address("Item_Fruit_A")};
     std::string flag;
     explicit Chest(uint32_t number) : flag("MainField_TBox_Field_Stone_" + std::to_string(number)) {
         Put(actor, game::Actor_name, "TBox_Field_Stone");
         Put(actor, game::Actor_hash, number);
+        Put(actor, game::Actor_mapObject, Address(object));
+        Put(actor, game::Actor_asCtrl, Address(actor));
+        Put(object, game::MapObject_flag, number + 1000);  // the handle of its flag
         Put(ai, game::TreasureBox_actor, Address(actor));
+        Put(ai, game::TreasureBox_body, Address(body));
+        Put(ai, game::TreasureBox_item, Address(item));
     }
     uint8_t& Touched() { return ai[game::TreasureBox_touched]; }
     int Calc() { g_ToOpened = 0; botw::OnCalc(Address(ai)); return g_ToOpened; }
+    void LinkOpens() {                                     // what the game calls then
+        if (game::Has(game::Actor_setRevivalFlagForUsed)) botw::OnUsed(Address(actor), true);
+        else botw::OnFlag(0, true, Field<int>(Address(object), game::MapObject_flag));
+        g_Written[flag] = 1;
+        Frames(3);
+    }
+    template <class T> static T& Field(uintptr_t object, uint32_t at) { return botw::Field<T>(object, at); }
 };
 static void ChestsTest() {
     using namespace botw;
     Function(game::TreasureBox_changeToOpened, +[](uintptr_t) { ++g_ToOpened; });
+    static int s_Lids = 0;
+    Function(game::ASCtrl_play, +[](uintptr_t, const Text*) { ++s_Lids; return true; });
+    Function(game::Ai_changeChild, +[](uintptr_t, const char*, void*) { ++g_ToOpened; });
+    Function(game::Ai_childByName, +[](uintptr_t, const Text*) { return 7u; });
+    Function(game::Ai_changeChildTo, +[](uintptr_t, uint32_t child, void*) { g_ToOpened += child == 7; });
     static std::string s_Told;
-    StartChests([](const char* chest, const char*) { s_Told += chest; });
+    StartChests([](const char* chest, const char* item) { s_Told += std::string(chest) + "=" + item; });
     static Chest one(3063385243u), two(77);
     Load({});
     OpenChest(one.flag.c_str());
     int changed = 0;
     for (int i = 0; i < 10; ++i) { changed += one.Calc() + two.Calc(); Frame(); }
     Check(changed == 1 && s_Told.empty() && ChestOpened(one.flag.c_str()), "a chest that is here is changed once; nobody is told");
+    if (!game::Has(game::TreasureBox_changeToOpened))
+        Check(s_Lids == 1 && one.body[game::ChestBody_open] == 1, "its lid opens, for those who bump into it, too");
+    static Chest his(12345);
+    his.LinkOpens();
+    his.Calc(); his.Calc(); two.Calc();
+    Check(s_Told == his.flag + "=Item_Fruit_A", "when Link opens one, the mod is told once, with what is in it");
     OpenChest(two.flag.c_str());
     Frames(30);
     Load({});
@@ -351,7 +426,13 @@ static void AskingTest() {
     const auto all = [&] {
         g_Asked = 0;
         Put(g_Player, game::Player_flurryAsked, uint8_t{1});
-        Killed(Address(actor), 0); Taken(Address(actor)); Think(Address(ai)); Drops(0, Address(actor), false); Rush(Address(g_Player));
+        static base::Registers r;                          // where a version has no such function, a place in another one is watched
+        r.which = 20;
+        r.x(20) = Address(actor);
+        r.x(19) = Address(g_Player);
+        if (TakenHook.original) Taken(Address(actor)); else TakenHere(r);
+        if (RushHook.original) Rush(Address(g_Player)); else RushHere(r);
+        Killed(Address(actor), 0); Think(Address(ai)); Drops(0, Address(actor), false);
         return Slow(Address(g_Player)) && Field<uint8_t>(Address(g_Player), game::Player_flurryAsked);
     };
     Check(!all() && g_Asked == 6, "a mod is asked, and its no counts");
@@ -366,15 +447,22 @@ struct Made { int status = 0; uint8_t rest[0x100] = {}; };
 struct Body { uint8_t bytes[0x2000] = {}; };
 static std::map<botw::ProcHandle*, const char*> g_Making;
 static std::map<botw::ProcHandle*, Made> g_Units;
-static uint8_t g_LinkData[0x100];                             // what the game keeps for the last actor's link
+static std::map<uintptr_t, Body> g_LinkData;               // what the game keeps for the links to an actor
 static int g_Deleted = 0;
 static bool g_Refuses = false;
 static void Arrive() { for (auto& u : g_Units) u.second.status = game::kUnitReady; }
 
+static Body g_Link2, g_Things[64];                         // the second Link, and everything else that is made
+static unsigned g_ThingCount = 0;
+static uintptr_t g_BodyTable[0x202];                       // the two words before a table belong to it
+static int g_Dropped = 0, g_Failed = 0;
 static void PuppetsTest() {
     using namespace botw;
     static uint8_t s_Heaps[0x100];
-    static Body body;
+    for (Body* b : {&g_Link2, &g_Things[0]}) for (unsigned i = 0; i < (b == &g_Link2 ? 1u : 64u); ++i) {
+        Put(b[i].bytes, 0, Address(g_BodyTable + 2));
+        Put(b[i].bytes, game::BaseProc_state, uint8_t{game::kStateCalc});
+    }
     Put(g_Memory, game::var_ActorCreator, Address(s_Heaps));
     Put(g_Memory, game::var_ActorHeaps, Address(s_Heaps));
     Function(game::ActorCreator_requestCreateActor, +[](uintptr_t, const char* name, uintptr_t, ProcHandle* h, void*, void*, int) {
@@ -384,15 +472,22 @@ static void PuppetsTest() {
         h->unit = Address(&g_Units[h]);
         return true;
     });
-    Function(game::BaseProcHandle_releaseAndWake, +[](ProcHandle* h) { g_Making.erase(h); h->unit = 0; return Address(&body); });
+    Function(game::BaseProcHandle_releaseAndWake, +[](ProcHandle* h) {
+        const std::string name = g_Making[h];
+        g_Making.erase(h);
+        h->unit = 0;
+        return Address(name == "PauseMenuPlayer" ? &g_Link2 : &g_Things[g_ThingCount++ % 64]);
+    });
+    for (uint32_t f : {uint32_t{game::BaseProcHandle_deleteProc}}) Function(f, +[](ProcHandle* h) { ++g_Failed; *h = {}; });
+    Function(game::BaseProcUnit_deleteProc, +[](uintptr_t, ProcHandle*) { ++g_Failed; });
     Function(game::BaseProcLink_acquire, +[](ProcLink* l, uintptr_t actor, bool) {
-        Put(g_LinkData, game::BaseProcLinkData_id, 5);
-        Put(g_LinkData, game::BaseProcLinkData_proc, actor);
-        *l = {Address(g_LinkData), 5, false};
+        Body& data = g_LinkData[actor];
+        Put(data.bytes, game::BaseProcLinkData_id, 5);
+        Put(data.bytes, game::BaseProcLinkData_proc, actor);
+        *l = {Address(&data), 5, false};
         return true;
     });
-    Function(game::BaseProc_deleteLater, +[](uintptr_t, int) { ++g_Deleted; return true; });
-    Put(body.bytes, game::BaseProc_state, uint8_t{game::kStateCalc});
+    Function(game::BaseProc_deleteLater, +[](uintptr_t actor, int) { ++g_Deleted; Field<uint32_t>(actor, game::BaseProc_flags) |= 1; return true; });
     const auto arrives = [](Puppet& p) { Arrive(); p.Update(); };
 
     static Puppet p;
@@ -408,10 +503,20 @@ static void PuppetsTest() {
     arrives(p);
     Check(!p.Here() && g_Deleted == 1, "removed while it was on its way: it is deleted");
 
+    p.Make("D", {});
+    for (auto& u : g_Units) u.second.status = 3;
+    p.Update();
+    Check(g_Failed == 1 && !p.OnItsWay() && p.Make("E", {}), "one the game couldn't make is given up");
+    arrives(p);
+    Function(game::Actor_deleteKilled, +[](uintptr_t, int) {});
+    Check(RemoveActor(p.Actor()) && !RemoveActor(p.Actor()), "an actor is removed once");
+
     static uint8_t s_Menu[0x100];
     Put(g_Memory, game::var_OnUiActorMgr, Address(s_Menu));
-    Put(s_Menu, game::OnUiActorMgr_link, Address(&body));
+    Put(s_Menu, game::OnUiActorMgr_link, Address(&g_Link2));
     static LinkTwin twins[40];
+    Check(!twins[0].Make({}), "without StartTwins() there is no second Link");
+    StartTwins();
     int made = 0;
     for (int round = 0; round < 3; ++round)
         for (LinkTwin& t : twins) {
@@ -428,13 +533,147 @@ static void PuppetsTest() {
     const int refused = made;
     for (LinkTwin& t : twins) made += t.Make({});
     Check(!refused && made == 32, "32 at a time, and one the game refuses doesn't count");
+    for (LinkTwin& t : twins) t.Remove();
+    Arrive();
+    for (LinkTwin& t : twins) t.Update();
 }
 
-int main() {
+static std::map<std::string, int> g_Clothes, g_Weapons;    // how often each was asked for
+static uint8_t g_Slots[0x100];
+static void DressedTest() {
+    using namespace botw;
+    Function(game::PlayerArmors_ctor, +[](uintptr_t, bool) {});
+    Function(game::PlayerArmors_updatePendingArmorCreation, +[](uintptr_t) {});
+    Function(game::PlayerArmors_requestCreateArmorActor, +[](uintptr_t clothes, int i, const char* name, int dye, uintptr_t, bool) {
+        ++g_Clothes[std::string(name) + "/" + std::to_string(dye)];
+        base::Call<bool(ProcLink*, uintptr_t, bool)>(game::BaseProcLink_acquire)(&ClothLink(clothes, i), Address(&g_Things[g_ThingCount++ % 64]), false);
+    });
+    Function(game::Actor_setMtx, +[](uintptr_t, const Matrix*, bool, bool) {});
+    const auto method = [](uint32_t at, auto f) { g_BodyTable[2 + at / 8] = Address(reinterpret_cast<void*>(f)); };
+    method(game::Actor_getWeapons, +[](uintptr_t) { return Address(g_Slots); });
+    method(game::CombatActor_equipWeapon, +[](uintptr_t, int i, uintptr_t weapon, bool, bool) {
+        ++g_Weapons["equipped"];
+        base::Call<bool(ProcLink*, uintptr_t, bool)>(game::BaseProcLink_acquire)(&WeaponLink(Address(g_Slots), i), weapon, false);
+    });
+    method(game::Weapon_letGo, +[](uintptr_t) { ++g_Dropped; });
+
+    Look look{};
+    for (uint8_t& d : look.dye) d = 255;
+    Copy(look.clothes[0], "Armor_001_Head");
+    look.dye[0] = 3;
+    memset(look.clothes[1], 'x', Look::kName);             // no 0 at the end, as it may come over a network
+    Copy(look.weapon[0], "Weapon_Sword_001");
+    memset(look.weapon[2], 'y', Look::kName);
+    Look other = look;
+    const bool same = Same(look, other);
+    other.weapon[2][5] = 'z';
+    Check(same && !Same(look, other), "two looks are compared, whatever is in them");
+
+    static LinkTwin t;
+    t.Wear(look);
+    bool made = t.Make({});
+    const unsigned before = g_ThingCount;
+    for (int i = 0; i < 300; ++i) { Arrive(); t.Update(); t.Stand({}, nullptr); }
+    const std::string cut(Look::kName - 1, 'x');
+    Check(made && t.Here() && g_Clothes.size() == 2 && g_Clothes["Armor_001_Head/3"] == 1 && g_Clothes[cut + "/-1"] == 1,
+          "clothes are asked for once, also by a name that is too long");
+    Check(g_ThingCount == before + 4 && g_Weapons["equipped"] == 2, "so are weapons, and he takes each into his hand once");
+    const uintptr_t sword = WeaponIn(Address(g_Slots), 0);
+    Check(LinkTwin::HasMade(sword) && !LinkTwin::HasMade(Address(&g_Link2)) && !LinkTwin::HasMade(0), "the sword is his, not a thing of the world");
+    look.weapon[0][0] = 0;
+    look.clothes[0][0] = 0;
+    const int deleted = g_Deleted;
+    t.Wear(look);
+    for (int i = 0; i < 10; ++i) t.Update();
+    Check(g_Dropped == 1 && g_Deleted == deleted + 2 && !LinkTwin::HasMade(sword) && !WeaponIn(Address(g_Slots), 0), "he puts the sword and the hat away");
+    t.Remove();
+    t.Update();
+    Check(!t.Here() && g_Deleted == deleted + 5, "all he has goes with him");
+}
+
+static void PouchTest() {
+    using namespace botw;
+    static bool s_Full = false;
+    static std::string s_Given;
+    Check(GiveLink("Item_Fruit_A") == Gave::Failed && !InPouch("Item_Fruit_A"), "no inventory yet");
+    static uint8_t pouch[0x200], items[3][0x100];
+    Put(g_Memory, game::var_PauseMenuDataMgr, Address(pouch));
+    Function(game::PauseMenuDataMgr_cannotGetItem, +[](uintptr_t, const Text*, int) { return s_Full; });
+    Function(game::act_giveItem, +[](const Text* name, const void*) { s_Given += name->characters; });
+    Function(game::act_giveItemToo, +[](uintptr_t, uintptr_t, const Text* name) { s_Given += name->characters; });
+    const bool gave = GiveLink("Item_Fruit_A") == Gave::Yes;
+    s_Full = true;
+    Check(gave && GiveLink("Item_Fruit_B") == Gave::NoRoom && GiveLink("PutRupee_Blue") == Gave::Yes && GiveLink("") == Gave::Failed &&
+          s_Given == "Item_Fruit_APutRupee_Blue", "a thing is given if there is room, and money always");
+    constexpr uint32_t kNode = 8;
+    uintptr_t last = Address(pouch) + game::Pouch_list;
+    Put(pouch, game::Pouch_nodeAt, kNode);
+    for (auto& item : items) {
+        Put(item, game::PouchItem_name, "Weapon_Sword_001");
+        Put(item, game::PouchItem_there, static_cast<uint8_t>(&item != &items[1]));
+        Field<uintptr_t>(last, 8) = Address(item) + kNode;
+        last = Address(item) + kNode;
+    }
+    Field<uintptr_t>(last, 8) = Address(pouch) + game::Pouch_list;
+    Check(InPouch("Weapon_Sword_001") == 2 && !InPouch("Weapon_Sword_002") && !nn::os::g_Locks, "how many swords he has");
+}
+
+static void WorldTest() {
+    using namespace botw;
+    static uint8_t system[0x1000], camera[0x400], cameras[0x1000], info[0x100];
+    static Body actors[3];
+    constexpr int kNode = 0x40;
+    int seen = 0;
+    EachActor([&](uintptr_t) { ++seen; });
+    Put(g_Memory, game::var_ActorSystem, Address(system));
+    Put(system, game::ActorSystem_nodeAt, kNode);
+    uintptr_t last = Address(system) + game::ActorSystem_list;
+    for (Body& a : actors) {
+        if (&a != &actors[1]) Put(a.bytes, game::BaseProc_state, uint8_t{game::kStateCalc});       // the second is asleep
+        Field<uintptr_t>(last, 8) = Address(&a) + kNode;
+        last = Address(&a) + kNode;
+    }
+    Field<uintptr_t>(last, 8) = Address(system) + game::ActorSystem_list;
+    const bool none = !seen;
+    EachActor([&](uintptr_t a) { seen += a == Address(&actors[0]) ? 1 : a == Address(&actors[2]) ? 10 : 100; });
+    Check(none && seen == 11, "all actors that are awake");
+
+    float across = 0, up = 0, metres = 0;
+    const bool before = InPicture(0, 0, -5, across, up, metres);
+    Put(g_Memory, game::var_CameraMgr, Address(cameras));
+    Put(cameras, game::CameraMgr_cameras, Address(camera));
+    for (int i = 0; i < 3; ++i) Put(camera, static_cast<uint32_t>(game::Camera_view + 20 * i), 1.0f);
+    Put(cameras, game::CameraMgr_projection + game::Projection_matrix, 1.0f);
+    Put(cameras, game::CameraMgr_projection + game::Projection_matrix + 20, 2.0f);
+    Check(!before && InPicture(1, 1, -10, across, up, metres) && fabsf(across - 0.1f) < 1e-5f && fabsf(up - 0.2f) < 1e-5f && metres == 10 &&
+          !InPicture(1, 1, 10, across, up, metres), "where a place is in the picture, and none behind the camera");
+
+    static uint32_t file[13] = {0x00025942, 16, 0, 0, 0xc2 | 1 << 8, 12, 24, 0, 0, 0, 0xc1 | 1 << 8, 0xd1u << 24, 5};
+    memcpy(file + 7, "attackPower", 12);
+    static uint32_t s_Hash = table::Crc32("Weapon_Sword_001"), s_Place = 40;
+    static uintptr_t s_Info = 0;
+    if (!game::Has(game::kSlotsAreDirect)) Put(g_Memory, game::slot_InfoData, Address(&s_Info));
+    uintptr_t& table = *base::Slot<uintptr_t>(game::slot_InfoData);
+    const int early = ItemValue("Weapon_Sword_001", "attackPower", -1);
+    table = Address(info);
+    Put(info, game::InfoData_hashes, Address(&s_Hash));
+    Put(info, game::InfoData_places, Address(&s_Place));
+    Put(info, game::InfoData_file, Address(file));
+    Put(info, game::InfoData_count, 1);
+    Check(early == -1 && ItemValue("Weapon_Sword_001", "attackPower") == 5 && ItemValue("Weapon_Sword_002", "attackPower", -7) == -7, "the table of actors");
+
+    std::string versions;
+    for (const game::Version& v : game::kVersions) if (game::MadeFor(v)) versions += std::string(v.name) + " ";
+    Check(versions == "1.8.2 1.0.0 ", "the versions a mod is made for");
+}
+
+int main(int count, char** args) {
+    game::g_Column = static_cast<game::Column>(count > 1 ? args[1][0] - '0' : 0);
     setvbuf(stdout, nullptr, _IONBF, 0);                   // so that what came before a crash can be read
     Begin();
     Frames(3);
     RupeesTest();
+    LockedTest();
     HeartsTest();
     MapTest();
     ClockTest();
@@ -442,5 +681,8 @@ int main() {
     ChestsTest();
     AskingTest();
     PuppetsTest();
+    DressedTest();
+    PouchTest();
+    WorldTest();
     return g_Fails != 0;
 }

@@ -1,5 +1,5 @@
 #pragma once
-// The versions of the game this target knows. Another one: a line in kVersions, a column in number.hpp, addresses.hpp and layout.hpp.
+// The versions of the game this target knows. What another one takes: README.
 #include "number.hpp"
 
 namespace game {

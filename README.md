@@ -8,7 +8,7 @@ and the build. A mod on top of it doesn't have to know where things are in the g
 | Path | What |
 |---|---|
 | `src/base` | The base. Knows nothing about any one mod |
-| `src/botw` | Calls into the game: a function for every frame, Link's place, which map, puppets (actors a mod steers), a second Link with clothes, weapons and pose (`link_twin.hpp`), chests, flags, giving items, all actors with their names, life, weapons, blows, what they leave behind, and whether they may think (`actors.hpp`), where a place is in the picture, holding the game before the title, hearts, rupees and whether he glides (`link.hpp`), the time of day, also passing as if Link had waited (`clock.hpp`), the weather (`weather.hpp`), stamps on the map and taking Link elsewhere (`map.hpp`), sounds (`sound.hpp`) |
+| `src/botw` | Calls into the game, see below |
 | `src/ui` | Menus: letters from the game's own font, rows, boxes, keyboard, and a page of settings that any mod can have (`settings.hpp`) |
 | `example` | A small mod to begin with |
 | `src/dev` | Steering by a file, for tests, only with `-DMOD_DEV=1` |
@@ -16,6 +16,20 @@ and the build. A mod on top of it doesn't have to know where things are in the g
 | `build_tools/sdk.py` | `build()` makes `subsdk9`, `release_name()` and `pack()` make the release |
 | `tests/run.py` | Tests on the PC: `py -3.12 -I tests/run.py`, must end with ALL OK |
 | `tests/game.py` | Tests in the game: `py -3.12 -I tests/game.py <folder of a copy of Eden> <the game> [versions]`, must end with ALL OK. Takes about two minutes for each version |
+
+What `src/botw` has; each header says how it is used:
+
+| Header | What |
+|---|---|
+| `world.hpp` | A function for every frame, Link's place, which map, where a place is in the picture, holding the game before the title |
+| `link.hpp` | Hearts, rupees, whether he glides |
+| `items.hpp` | Giving items, and how many he has |
+| `actors.hpp` | All actors: names, life, weapons, blows, what they leave behind, whether they may think |
+| `chests.hpp`, `flags.hpp` | Chests, and the flags and numbers of the save |
+| `clock.hpp`, `weather.hpp` | The time of day, also passing as if Link had waited; the weather |
+| `map.hpp`, `sound.hpp` | Stamps on the map and taking Link elsewhere; sounds |
+| `puppet.hpp` | An actor that a mod makes and steers |
+| `link_twin.hpp`, `pose.hpp` | A second Link with clothes, weapons and pose |
 
 ## Versions of the game
 
@@ -27,7 +41,8 @@ or it is for 1.9.0 only: `sdk.build(..., versions=sdk.VERSIONS)`. In any other v
 -   `kAbsent` in a column: that version hasn't got it (in 1.6.0 the compiler built much into its callers), or nobody has looked. Ask `game::Has(number)` before you call one that isn't
     there in all versions. A hook on one sets nothing and returns false.
 -   What `src/botw` offers works in all five. For a mod's own numbers it has to see to that itself.
--   Another version: a line in `kVersions`, a column in `number.hpp`, `addresses.hpp` and `layout.hpp`, its name in `VERSIONS` of `sdk.py`.
+-   Another version: a line in `kVersions`, a column in `number.hpp`, `addresses.hpp` and `layout.hpp`, its name in `VERSIONS` of `sdk.py`, and
+    its update in `UPDATES` of `tests/game.py`.
 
 ## Using it
 

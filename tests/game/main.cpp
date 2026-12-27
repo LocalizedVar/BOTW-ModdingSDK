@@ -1,7 +1,6 @@
 // Goes through the SDK by itself, in the game, and writes to the log what happened: "TEST ok <what>" or "TEST FAIL <what>", at the end "TEST done".
 // It loads the newest save, moves Link about and opens chests: only for a copy of the emulator. tests/game.py builds and runs it.
 #include <atomic>
-#include <initializer_list>
 #include "base/files.hpp"
 #include "base/hook.hpp"
 #include "base/log.hpp"
@@ -34,12 +33,10 @@ bool Equal(const char* a, const char* b) {
     return *a == *b;
 }
 
-// Eden keeps the end of its log to itself until there is more.
-void Fill() { base::Log("FILL %s", "......................................................................................................."); }
 // tests/game.py takes a picture as soon as it reads this.
 void Look(const char* what) {
     base::Log("LOOK %s", what);
-    for (int i = 0; i < 40; ++i) Fill();
+    for (int i = 0; i < 40; ++i) base::LogFill();
 }
 
 // ---- the start, files, drawing: on the drawing thread ----
@@ -89,7 +86,7 @@ void Picture(base::screen::Size) {
         base::screen::OnReady(Late);
         s_Added = s_Pictures;
     }
-    if (s_Pictures % 10 == 0) Fill();
+    if (s_Pictures % 10 == 0) base::LogFill();
     if (s_Added && s_Pictures == s_Added + 10) Say(g_Early == 1 && g_Late == 1, "OnReady, early and late");
     if (s_Files && ui::LoadFont()) {
         g_Canvas.Begin(ui::GameFont());
@@ -275,6 +272,7 @@ void Step() {
             if (g_Frames < 40) return;
             float now = 0;
             const bool seen = botw::InPicture(g_At.X() + 5, g_At.Y(), g_At.Z() + 5, now, up, metres);
+            Say(botw::InPouch("Item_Fruit_A") > 0 && !botw::InPouch("NoSuchThing"), "the apple is in his inventory");
             Say(!seen || now - s_Before > 0.02f || s_Before - now > 0.02f, "it turns the camera");
             base::Log("a place beside him went from %f to %f in the picture%s", s_Before, now, seen ? "" : ", or behind it");
             return Next();
@@ -305,6 +303,10 @@ void Step() {
             g_Twin.Stand(at, &g_Pose);
             if (g_Frames == 240) {
                 Say(g_Twin.Here(), "the second Link is there");
+                unsigned his = 0, want = 0;
+                botw::EachActor([&](uintptr_t a) { his += botw::LinkTwin::HasMade(a); });
+                for (const auto& name : g_Look.weapon) want += name[0] != 0;
+                Say(his == want && !botw::LinkTwin::HasMade(botw::LinkActor()), "with weapons of his own, as many as Link has");
                 Look("twin");
             }
             if (g_Frames < 300) return;
@@ -504,6 +506,10 @@ void Step() {
                 Say(most >= 12 && most % 4 == 0 && botw::SetHearts(5) && botw::Hearts() == 5 && botw::SetHearts(999) && botw::Hearts() == most,
                     "his hearts are set, and no more than he can have");
                 Say(!botw::SetMostHearts(13) && botw::SetMostHearts(most + 4) && !botw::SetMostHearts(124), "a heart more, and nothing impossible");
+                const char* const chest = g_Chests[g_ChestCount - 1].name;                 // it can be closed again, the paraglider stays his
+                Say(botw::SetFlag(chest, true) && botw::SetFlag(chest, true) && botw::SetFlag(chest, false) && botw::SetFlag("IsGet_PlayerStole2", true) &&
+                    !botw::SetFlag("IsGet_PlayerStole2", false) && !botw::SetFlag("NoSuchFlag", true) && !botw::SetNumber("NoSuchNumber", 1),
+                    "whether a flag was set");
                 s_Rupees = botw::Rupees();
                 Say(botw::AddRupees(120) && botw::AddRupees(-20) && botw::Rupees() == s_Rupees + 100 && !botw::AddRupees(-s_Rupees - 101),
                     "rupees come and go at once, but not more than he has");
@@ -574,7 +580,7 @@ void Step() {
         }
         case 16: {                                         // to another place, near and far
             static float s_X = 0, s_Z = 0;
-            static unsigned s_Loads = 0;
+            static unsigned s_Loads = 0, s_Again = 0, s_Left = 0;
             const float x = g_At.X() - s_X, z = g_At.Z() - s_Z;
             if (g_Frames == 1) {
                 s_X = g_At.X() + 30;
@@ -589,9 +595,15 @@ void Step() {
                 Say(Equal(botw::MapType(), "MainField") && botw::Warp(s_X, 214, s_Z), "fast travel to a place without a name");
             }
             if (g_Frames < 60) return;
+            if (!g_Gone && g_Frames > 60) {                // still here: the game shows how he goes
+                s_Left = g_Frames - 60;
+                s_Again += botw::Warp(g_At.X() + 5, g_At.Y(), g_At.Z());
+            }
             s_Loads += g_Gone > 10;
             if (g_Frames < 900 && !(s_Loads && x * x + z * z < 100 * 100 && g_Frames > 120)) return;
             Say(s_Loads && x * x + z * z < 100 * 100, "after a loading screen he is there");
+            Say(s_Left && !s_Again, "nobody takes him elsewhere meanwhile");
+            base::Log("he left after %u frames", s_Left);
             base::Log("he is at %f %f %f in %s", g_At.X(), g_At.Y(), g_At.Z(), botw::MapName());
             Look("travelled");
             return Next();

@@ -1,7 +1,9 @@
 """python -I tests/run.py : builds and runs the tests that need no game (Visual C++), builds an empty mod for each version of the game and for all of them
 (devkitA64), and looks at the files that come out. Must end with ALL OK."""
+import contextlib
 import glob
 import hashlib
+import io
 import os
 import re
 import struct
@@ -15,7 +17,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, 'build_tools'))
 import sdk  # noqa: E402
+sys.path.insert(0, HERE)
+import game  # noqa: E402
 
+with open(os.path.join(ROOT, 'targets', 'switch', 'game', 'number.hpp'), encoding='utf-8') as numbers:
+    COLUMNS = re.search(r'enum Column[^{]*{([^}]*)}', numbers.read())[1].count(',')       # without kNoColumn
 ON_PC = ['arm64_test', 'pose_test', 'base_test', 'botw_test', 'calls_test', 'ui_test']
 
 vc = sorted(glob.glob(r'C:\Program Files*\Microsoft Visual Studio\*\*\VC\Auxiliary\Build\vcvars64.bat'))
@@ -30,7 +36,13 @@ def on_pc(name, tmp):                                      # builds and runs tes
                 f'/I "{ROOT}\\src" "/I{ROOT}\\targets\\switch" "{HERE}\\{name}.cpp" /Fe:"{tmp}\\{name}.exe" /Fo:"{tmp}\\\\"\n')
     r = subprocess.run(['cmd', '/c', bat], capture_output=True, text=True, cwd=tmp)
     if r.returncode == 0:
-        r = subprocess.run([os.path.join(tmp, name + '.exe')], capture_output=True, text=True)
+        runs = [[], *([str(column)] for column in range(1, COLUMNS))] if name == 'calls_test' else [[]]       # one for each version of the game
+        done = [subprocess.run([os.path.join(tmp, name + '.exe'), *args], capture_output=True, text=True) for args in runs]
+        r = next((d for d in done if d.returncode), done[0])
+        if r is not done[0]:
+            name += f', column {done.index(r)}'
+        elif len(runs) > 1:
+            name += f', in {len(runs)} columns'
     return f'-- {name}\n{r.stdout.strip()}{"" if r.returncode in (0, 1) else f" STOPPED with {r.returncode:#x}"}', r.returncode == 0
 
 
@@ -38,7 +50,7 @@ def numbers_ok():                                          # no place twice in a
     with open(os.path.join(ROOT, 'targets', 'switch', 'game', 'addresses.hpp'), encoding='utf-8') as f:
         rows = re.findall(r'^inline constexpr Number (\w+)\{([^}]*)\};', f.read(), re.M)
     good = len(rows) > 100
-    for column in range(4):
+    for column in range(COLUMNS):
         seen = {}
         for name, values in rows:
             v = values.split(',')[column].strip()
@@ -88,13 +100,77 @@ def build_id_ok(tmp):                                      # a header from anywh
     os.makedirs(mod)
     os.makedirs(os.path.join(headers, 'out'))
 
-    def number(value, *defines, where=headers):
-        with open(os.path.join(where, 'value.hpp'), 'w') as f:
+    def number(value, *defines, where=headers, name='value.hpp'):
+        with open(os.path.join(where, name), 'w') as f:
             f.write(f'#define VALUE {value}\n')
         return sdk.build_id(os.path.join(headers, 'out'), 'Numbered', [mod], [headers], defines)
     one, two, again, test = number(1), number(2), number(1), number(1, '-DMOD_DEV=1')
     good = len({one, two, test}) == 3 and one == again == number(3, where=os.path.join(headers, 'out'))
+    beside = [number(value, where=mod, name=name) for name in ('value.h', 'value.inc') for value in (1, 2)]
+    good = good and len({one, *beside}) == 5
     print('build id: ' + ('ok' if good else 'WRONG'))
+    return good
+
+
+def old_module_ok(tmp):                                    # a build that fails leaves nothing that could be taken for its result
+    mod, out = os.path.join(tmp, 'broken'), os.path.join(tmp, 'broken_out')
+    os.makedirs(mod)
+    os.makedirs(os.path.join(out, 'exefs'))
+    for name in ('subsdk9', 'main.npdm'):
+        open(os.path.join(out, 'exefs', name), 'w').close()
+    with open(os.path.join(mod, 'main.S'), 'w') as f:
+        f.write('.error "on purpose"\n')
+    printed = io.StringIO()
+    with contextlib.redirect_stdout(printed):
+        built = sdk.build(out, 'Broken', [mod])
+    good = not built and not os.listdir(os.path.join(out, 'exefs'))
+    print('a failed build: ' + ('ok' if good else 'WRONG'))
+    return good
+
+
+def game_ok(tmp):                                          # tests/game.py takes care of someone's saves and settings
+    user = os.path.join(tmp, 'eden', 'user')
+    save = os.path.join(user, 'nand', 'user', 'save', '0', '1', f'{game.GAME_ID:016X}')
+    config = os.path.join(user, 'config', 'qt-config.ini')
+    os.makedirs(save)
+    os.makedirs(os.path.dirname(config))
+
+    def write(text):
+        with open(os.path.join(save, 'game.sav'), 'w') as f:
+            f.write(text)
+
+    def is_there(text):
+        with open(os.path.join(save, 'game.sav')) as f:
+            return f.read() == text and os.listdir(os.path.dirname(save)) == [os.path.basename(save)]
+    write('good')
+    good = game.keep_saves(user) == [save]
+    write('changed')
+    game.put_back(user)
+    good = good and is_there('good')
+    game.keep_saves(user)
+    write('changed')                                       # and the test was stopped here
+    game.keep_saves(user)
+    game.put_back(user)
+    good = good and is_there('good')
+    good = good and game.is_inside(save, user) and game.is_inside(user, user) and not game.is_inside(user + '2', user)
+    good = good and not game.is_inside(os.path.join(user, '..', 'x'), user)
+    with open(config, 'w') as f:
+        f.write(f'speed_limit\\default=true\nspeed_limit=100\n1\\title_id=5\n1\\disabled\\size=0\n2\\title_id={game.GAME_ID}\n'
+                '2\\disabled\\size=1\n2\\disabled\\1\\d=A mod\nnand_directory=C:/elsewhere\n')
+    for _ in range(2):                                     # a second time changes nothing more
+        game.choose(config, '1.8.2')
+        with open(config) as f:
+            lines = f.read().split('\n')
+        off = [line.split('=')[1] for line in lines if re.match(r'2\\disabled\\\d+\\d=', line)]
+        good = good and off == [f'Update@{u}' for v, u in game.UPDATES.items() if u and v != '1.8.2']
+        good = good and '1\\disabled\\size=0' in lines and f'2\\disabled\\size={len(off)}' in lines and 'speed_limit=200' in lines
+    try:
+        game.user_folder(os.path.join(tmp, 'eden'))
+        good = False
+    except SystemExit:                                     # its nand folder is someone else's
+        pass
+    good = good and tuple(game.UPDATES) == sdk.VERSIONS
+    print('tests/game.py: ' + ('ok' if good else 'WRONG'))
     return good
 
 
@@ -123,6 +199,9 @@ with tempfile.TemporaryDirectory() as tmp:
     ok = all([t.result()[1] for t in tests] + [b.result() for b in builds])
 ok = subprocess.run([sys.executable, '-I', os.path.join(ROOT, 'example', 'build.py')]).returncode == 0 and ok
 ok = numbers_ok() and ok
+with tempfile.TemporaryDirectory() as folder:
+    ok = old_module_ok(folder) and ok
+    ok = game_ok(folder) and ok
 ok = lines_ok() and ok
 ok = ok and sdk.release_name('Randomizer', '1.1.1') == 'Randomizer-1.1.1-SWITCH-1.9.0-EMU'
 ok = ok and sdk.release_name('Randomizer', '1.2.0', versions=sdk.VERSIONS) == 'Randomizer-1.2.0-SWITCH-EMU'
