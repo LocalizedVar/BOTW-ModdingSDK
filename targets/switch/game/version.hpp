@@ -23,8 +23,7 @@ inline constexpr Version kVersions[] = {
 inline const Version* g_Running = nullptr;     // null: none of these. Set by base::FindGame()
 
 // Whether the mod was built for a version (sdk.build(versions=...)): it may have numbers of its own that hold for some only.
-constexpr bool MadeFor(const Version& version) {
-    const char* list = MOD_VERSIONS;           // "1.9.0 1.8.2"
+constexpr bool IsIn(const char* list, const Version& version) {       // "1.9.0 1.8.2"
     while (*list) {
         const char* name = version.name;
         while (*name && *name == *list) { ++name; ++list; }
@@ -33,5 +32,7 @@ constexpr bool MadeFor(const Version& version) {
     }
     return false;
 }
+constexpr bool MadeFor(const Version& version) { return IsIn(MOD_VERSIONS, version); }
+inline bool RunsOneOf(const char* list) { return g_Running && IsIn(list, *g_Running); }
 
 }  // namespace game

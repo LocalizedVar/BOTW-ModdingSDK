@@ -1,6 +1,7 @@
 #include "world.hpp"
 #include <initializer_list>
 #include "base/hook.hpp"
+#include "base/list.hpp"
 #include "base/log.hpp"
 #include "base/system.hpp"
 #include "proc.hpp"
@@ -11,7 +12,7 @@ namespace nn::oe { void FinishStartupLogo(); }
 namespace botw {
 namespace {
 
-constexpr unsigned kMost = 16;
+constexpr unsigned kMost = 32;
 void (*g_Functions[kMost])() = {};
 unsigned g_Count = 0;
 
@@ -55,11 +56,12 @@ void SineCosine(float a, float& s, float& c) {
     c = sign * (1 - q / 2 * (1 - q / 12 * (1 - q / 30 * (1 - q / 56 * (1 - q / 90)))));
 }
 
-bool (*g_Wait)() = nullptr;
-// Asks the mod. The first time it wants to wait, its pictures get shown: both are things the game does itself a little later.
+base::List<bool (*)()> g_Wait;
+// Asks the mods. The first time one wants to wait, its pictures get shown: both are things the game does itself a little later.
 bool Waits() {
-    const auto wait = g_Wait;
-    if (!wait || !wait()) return false;
+    bool waits = false;
+    for (const auto wait : g_Wait) waits = wait() || waits;
+    if (!waits) return false;
     static bool s_Shown = false;
     if (s_Shown) return true;
     s_Shown = true;
@@ -105,7 +107,7 @@ void StartWorld() {
 }
 
 void HoldStart(bool (*wait)()) {
-    g_Wait = wait;
+    g_Wait.Add(wait);
     g_StillLoading.Set(game::PreInitialize_stillLoading, OnStillLoading);
     g_RootTask.Set(game::RootTask_calc, OnRootTask);
 }

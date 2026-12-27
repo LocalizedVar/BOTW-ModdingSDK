@@ -2,6 +2,7 @@
 #include <atomic>
 #include "actors.hpp"
 #include "base/hook.hpp"
+#include "base/list.hpp"
 #include "base/log.hpp"
 #include "base/str.hpp"
 #include "base/system.hpp"
@@ -14,8 +15,18 @@
 namespace botw {
 namespace {
 
-void (*g_Opened)(const char*, const char*) = nullptr;
-May (*g_May)(const char*) = nullptr;
+base::List<void (*)(const char*, const char*)> g_Opened;
+base::List<May (*)(const char*)> g_May;
+// One No is enough, and nobody opens anything while one still wants to wait.
+May AskAll(const char* chest) {
+    May answer = May::Yes;
+    for (const auto ask : g_May) {
+        const May may = ask(chest);
+        if (may == May::Wait) return May::Wait;
+        if (may == May::No) answer = May::No;
+    }
+    return answer;
+}
 
 using Name = base::Str<64>;
 Name NameOf(uintptr_t actor) {
@@ -90,7 +101,7 @@ void Tell(uintptr_t ai) {
     const char* item = text ? Field<const char*>(text, 8) : nullptr;
     const bool known = ChestOpened(chest.s);
     base::Log("chest %s opened, with %s%s", chest.s, item ? item : "?", known ? "" : ", but the game has no such flag");
-    if (known && g_Opened) g_Opened(chest.s, item ? item : "");
+    if (known) for (const auto f : g_Opened) f(chest.s, item ? item : "");
 }
 
 std::atomic<uintptr_t> g_Allowed{0};                       // the AI that got a Yes: 1.0.0 leaves `touched` set until it starts anew
@@ -110,9 +121,8 @@ void OnCalc(uintptr_t ai) {
     const uint32_t hash = MapNumberOf(actor);
     // Link opens it himself: it is no longer to be changed, or what is in it might get lost halfway.
     if (touched && g_Theirs.Has(hash) && FlagsAreRead() && !ChestOpened(NameOf(actor).s)) g_Theirs.Take(hash);
-    const auto ask = g_May;
-    if (touched && ask && g_Allowed != ai && hash) {
-        const May may = ask(NameOf(actor).s);
+    if (touched && g_May.begin() != g_May.end() && g_Allowed != ai && hash) {
+        const May may = AskAll(NameOf(actor).s);
         if (may == May::Wait) return;
         if (may == May::No) { touched = 0; ChangeToOpened(ai); return; }
         g_Allowed = ai;
@@ -126,14 +136,14 @@ void OnCalc(uintptr_t ai) {
 }  // namespace
 
 void StartChests(void (*opened)(const char*, const char*)) {
-    g_Opened = opened;
+    g_Opened.Add(opened);
     UsedHook.Set(game::Actor_setRevivalFlagForUsed, OnUsed);
     FlagHook.Set(game::setBoolByHandle, OnFlag);
     EnterHook.Set(game::TreasureBox_enter, OnEnter);
     CalcHook.Set(game::TreasureBox_calc, OnCalc);
 }
 
-void AskBeforeChests(May (*may)(const char*)) { g_May = may; }
+void AskBeforeChests(May (*may)(const char*)) { g_May.Add(may); }
 
 bool ChestOpened(const char* chest) { return GetFlag(chest); }
 

@@ -7,6 +7,8 @@
 //   g_Page.Tick(canvas);                       // in a function of base::screen::OnFrame, once there is a font. D-Pad down and A opens it
 //   botw::PlaySound(g_Page.NextSound());     // in a function of botw::OnFrame
 //   if (g_Settings[0].Get()) ...               // anywhere, on any thread
+//
+// With several mods in one file (sdk.build_together) the first one's opens, and L and R go through the others.
 #include <atomic>
 #include <cstddef>
 #include "draw.hpp"
@@ -45,6 +47,8 @@ protected:
     virtual void Beside(Canvas&) {}
 
 private:
+    void Open();
+    SettingsPage* Beyond(int by);                          // the page of another mod, or this one
     void Change(int by);
     bool Read();                                           // true once it is known what the file has, or that there is none
     bool Save();
@@ -58,6 +62,7 @@ private:
     unsigned m_ReadAgain = 0;                              // in so many pictures
     std::atomic<bool> m_Open{false};
     std::atomic<Sfx> m_Heard{Sfx::None};
+    SettingsPage* m_Next = nullptr;                        // the drawing thread's: all pages that have been shown a picture, in a ring
 };
 
 }  // namespace ui

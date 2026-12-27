@@ -4,15 +4,21 @@
     import sdk
     sdk.build(out='build/mod', name='Multiplayer', sources=['mod', 'client'], include=['.'], versions=sdk.VERSIONS)
 
+Several small mods in one file, as only one subsdk9 can run:
+
+    sdk.build_together(out='build/all', name='My mods', mods=[sdk.Mod('Hearts', ['hearts/src']), sdk.Mod('Clock', ['clock/src'])])
+
 out/exefs then holds subsdk9: one build for all the versions of the game it is made for. Needs devkitA64 (only its compiler, linker and headers)
 in C:/devkitPro or $DEVKITPRO_WIN.
 """
 import hashlib
 import os
+import re
 import subprocess
 import sys
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -33,6 +39,15 @@ LINK = ['-shared', '-nostdlib', '-Wl,-Bsymbolic,-z,now,-z,text,-z,norelro,-z,max
         '-Wl,--version-script=' + os.path.join(HERE, 'exports.txt')]
 
 
+@dataclass
+class Mod:                                             # one of several in a file. Each has a ModMain() of its own; they are called in this order
+    name: str                                          # letters and digits
+    sources: list
+    include: tuple = ()
+    defines: tuple = ()
+    versions: tuple = VERSIONS                         # in others it isn't started
+
+
 def files_in(folders, ends):
     return [os.path.join(d, f) for folder in folders for d, _, names in sorted(os.walk(folder)) for f in sorted(names) if f.endswith(ends)]
 
@@ -51,7 +66,30 @@ def build_id(out, name, sources, include=(), defines=(), target='switch', versio
 
 def build(out, name, sources, include=(), defines=(), target='switch', versions=DEFAULT):
     """name: in front of the mod's lines in the log. sources: folders. versions: of the game; in others the mod does nothing. True if all went well."""
-    if unknown := set(versions) - set(VERSIONS):
+    return make(out, name, [Mod(name, sources, include, defines)], target, versions)
+
+
+def shared_names(tools, objects):                      # what two mods both have, though each has its own: the linker would take one for both
+    seen, both = {}, set()
+    for name, paths in objects.items():
+        r = subprocess.run([tools, '-C', '--defined-only', *paths], capture_output=True, text=True, check=True)
+        for kind, what in re.findall(r'^[0-9a-f]+ (\w) (.+)$', r.stdout, re.M):
+            ours = re.search(r'^(?:guard variable for |vtable for |\S+ )?(?:base|botw|ui|game|nn|std|__gnu_cxx)::|^operator (?:new|delete)', what)
+            if kind in 'WVuTDBR' and not ours and seen.setdefault(what, name) != name:
+                both.add(f'{what}: in {seen[what]} and in {name}')
+    return sorted(both)
+
+
+def build_together(out, name, mods, target='switch', versions=VERSIONS):
+    """One subsdk9 with several mods in it. name: in front of their lines in the log. mods: a list of Mod. True if all went well."""
+    names = [m.name for m in mods]
+    if len(set(names)) != len(names) or any(not re.fullmatch(r'[A-Za-z]\w*', n) for n in names):
+        raise ValueError('each mod needs a name of its own, of letters and digits')
+    return make(out, name, mods, target, versions, True)
+
+
+def make(out, name, mods, target, versions, together=False):
+    if unknown := {*versions, *(v for m in mods for v in m.versions)} - set(VERSIONS):
         raise ValueError(f'no numbers for version {", ".join(sorted(unknown))}')
     out = os.path.abspath(out)
     os.makedirs(os.path.join(out, 'obj'), exist_ok=True)
@@ -60,25 +98,46 @@ def build(out, name, sources, include=(), defines=(), target='switch', versions=
     for old in ('subsdk9', 'main.npdm'):
         if os.path.exists(os.path.join(out, 'exefs', old)):
             os.remove(os.path.join(out, 'exefs', old))
-    folders = [os.path.join(ROOT, 'src'), *map(os.path.abspath, sources)]
-    number = build_id(out, name, sources, include, defines, target, versions)
-    names = [f'-DMOD_NAME="{name}"', f'-DMOD_MODULE="{name.lower()}"', f'-DBUILD_ID=0x{number}u',
-             f'-DMOD_VERSIONS="{" ".join(versions)}"', *defines]
-    paths = [a for p in (os.path.join(ROOT, 'src'), os.path.join(ROOT, 'targets', target), *map(os.path.abspath, include)) for a in ('-I', p)]
+    every = tuple(d for m in mods for d in m.defines)
+    # A mod alone keeps the number it always had. Several: whatever is different about any of them makes another one.
+    about = every if not together else (*every, *(f'{m.name} {" ".join(m.versions)}' for m in mods))
+    number = build_id(out, name, [s for m in mods for s in m.sources], [i for m in mods for i in m.include], about, target, versions)
+    names = [f'-DMOD_NAME="{name}"', f'-DMOD_MODULE="{re.sub("[^a-z0-9]", "_", name.lower())}"', f'-DBUILD_ID=0x{number}u',
+             f'-DMOD_VERSIONS="{" ".join(versions)}"']
+    ours = [a for p in (os.path.join(ROOT, 'src'), os.path.join(ROOT, 'targets', target)) for a in ('-I', p)]
+    # The SDK itself is there once. Of several mods it only gets what is meant for it: their own defines may contradict each other.
+    its = [d for d in dict.fromkeys(every) if not together or d.startswith('-DMOD_')]
+    jobs = [(None, path, [*names, *its, *ours]) for path in files_in([os.path.join(ROOT, 'src')], ('.cpp', '.S'))]
+    for m in mods:
+        more = [f'-DModMain=ModMain_{m.name}'] if together else []
+        flags = [*names, *m.defines, *more, *ours, *(a for i in m.include for a in ('-I', os.path.abspath(i)))]
+        jobs += [(m.name, path, flags) for path in files_in(map(os.path.abspath, m.sources), ('.cpp', '.S'))]
+    if together:                                       # the ModMain() the SDK calls
+        starts = [f'    if (game::RunsOneOf("{" ".join(m.versions)}")) ModMain_{m.name}();\n' for m in mods]
+        os.makedirs(os.path.join(out, 'obj'), exist_ok=True)
+        path = os.path.join(out, 'obj', 'together.cpp')
+        with open(path, 'w') as f:
+            f.write('#include "game/version.hpp"\n' + ''.join(f'void ModMain_{m.name}();\n' for m in mods) + 'void ModMain() {\n' + ''.join(starts) + '}\n')
+        jobs.append((None, path, [*names, *ours]))
 
     def compile_one(job):
-        i, path = job
+        i, (owner, path, flags) = job
         obj = os.path.join(out, 'obj', f'{i}_{os.path.basename(path)}.o')
-        r = subprocess.run([GCC, *MACHINE, *([] if path.endswith('.S') else CODE), *names, *paths, '-c', path, '-o', obj], capture_output=True, text=True)
+        r = subprocess.run([GCC, *MACHINE, *([] if path.endswith('.S') else CODE), *flags, '-c', path, '-o', obj], capture_output=True, text=True)
         return r.returncode, r.stderr, obj
 
     with ThreadPoolExecutor(os.cpu_count()) as ex:
-        done = list(ex.map(compile_one, enumerate(files_in(folders, ('.cpp', '.S')))))
+        done = list(ex.map(compile_one, enumerate(jobs)))
     for _, text, _ in done:
         if text:
             print(text)
     if any(rc for rc, _, _ in done):
         return False
+    if together:
+        objects = {m.name: [obj for (owner, _, _), (_, _, obj) in zip(jobs, done) if owner == m.name] for m in mods}
+        if both := shared_names(GCC.replace('g++', 'nm'), objects):
+            print('These names are in more than one mod. Put them into a namespace of the mod, or an unnamed one:\n  ' + '\n  '.join(both[:20]))
+            return False
     elf = os.path.join(out, 'mod.elf')
     r = subprocess.run([GCC, *LINK, *[o for _, _, o in done], '-lgcc', '-Wl,-Map=' + os.path.join(out, 'mod.map'), '-o', elf], capture_output=True, text=True)
     if r.stderr:

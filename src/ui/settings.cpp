@@ -6,7 +6,10 @@
 namespace ui {
 namespace {
 constexpr unsigned kMostText = 4096;
-char g_Old[kMostText], g_New[kMostText];                   // only the drawing thread uses them
+// Only the drawing thread uses these.
+char g_Old[kMostText], g_New[kMostText];
+SettingsPage* g_Last = nullptr;                            // the ring's last page, of which the first is the next
+SettingsPage* g_Open = nullptr;
 
 bool Has(const Setting& s, const char* line, size_t size) {        // the line is about this one
     const size_t n = Len(s.key);
@@ -91,8 +94,25 @@ void SettingsPage::Change(int by) {
     if (!Save()) Note("This couldn't be saved", true);
 }
 
+void SettingsPage::Open() {
+    g_Open = this;
+    m_Open = true;
+    ResetInput();
+}
+
+SettingsPage* SettingsPage::Beyond(int by) {
+    SettingsPage* page = m_Next;
+    if (by < 0) while (page->m_Next != this) page = page->m_Next;
+    return page;
+}
+
 void SettingsPage::Tick(Canvas& c) {
     using base::pad::Button;
+    if (!m_Next) {
+        m_Next = g_Last ? g_Last->m_Next : this;
+        if (g_Last) g_Last->m_Next = this;
+        g_Last = this;
+    }
     if (!m_Read) {
         if (!base::GameFilesReady()) return;
         if (m_ReadAgain) --m_ReadAgain;
@@ -101,9 +121,8 @@ void SettingsPage::Tick(Canvas& c) {
     const bool both = base::pad::Held(Button::Down) && base::pad::Held(Button::A), pressed = both && !m_BothHeld;
     m_BothHeld = both;
     if (!m_Open) {
-        if (!pressed) return;
-        m_Open = true;
-        ResetInput();
+        if (!pressed || g_Open) return;
+        Open();
     }
     base::pad::HideAll(16);                                // a little longer than it is open: what closes it isn't for the game
     NextFrame();
@@ -111,7 +130,15 @@ void SettingsPage::Tick(Canvas& c) {
     MoveCursor(p, m_Row, m_Top, m_Count);
     if (p.a || p.right) Change(1);
     else if (p.left) Change(-1);
-    if (p.b || p.plus || p.minus) { m_Open = false; Play(Sfx::Cancel); }
+    if (p.b || p.plus || p.minus) {
+        m_Open = false;
+        g_Open = nullptr;
+        Play(Sfx::Cancel);
+    } else if (SettingsPage* const other = p.l != p.r ? Beyond(p.r ? 1 : -1) : this; other != this) {
+        m_Open = false;
+        other->Open();
+        Play(Sfx::Page);
+    }
     if (const Sfx s = TakeSound(); s != Sfx::None) m_Heard = s;
     if (m_Open) Draw(c);
 }
@@ -140,8 +167,8 @@ void SettingsPage::Draw(Canvas& c) {
     ScrollBar(c, x + w - 12, m_Count, m_Top, top + 14);
     c.TextFit(f, x + w * 0.5f, top + h + 12, 21, w, m_Settings[m_Row].about, Pal::kDim, Align::Center);
     Beside(c);
-    const H keys[] = {{Icon::A, "Change"}, {Icon::B, "Close"}};
-    Footer(c, keys, 2);
+    const H keys[] = {{Icon::A, "Change"}, {Icon::B, "Close"}, {Icon::L, ""}, {Icon::R, "Other mods"}};
+    Footer(c, keys, m_Next == this ? 2 : 4);
 }
 
 }  // namespace ui

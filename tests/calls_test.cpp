@@ -407,9 +407,21 @@ static void ChestsTest() {
     asked.Touched() = 1;
     g_Answer = May::No;
     Check(asked.Calc() == 1 && !asked.Touched(), "No: it opens, and he gets nothing");
+    static May s_Other = May::Yes;
+    AskBeforeChests([](const char*) { return s_Other; });  // of another mod in the same file
+    asked.Touched() = 1;
+    const bool refused = asked.Calc() == 1 && !asked.Touched();
+    g_Answer = May::Yes;
+    s_Other = May::Wait;
+    asked.Touched() = 1;
+    const bool bothWait = !asked.Calc() && asked.Touched();
+    s_Other = May::No;
+    Check(refused && bothWait && asked.Calc() == 1, "of two who are asked one No is enough, and both are waited for");
+    g_May.Clear();
     AskBeforeChests(nullptr);
     asked.Touched() = 1;
-    Check(!asked.Calc() && asked.Touched() && g_Answers == 4, "nobody asks any more");
+    Check(!asked.Calc() && asked.Touched(), "nobody asks");
+    asked.Touched() = 0;
 }
 
 static int g_Asked = 0;
@@ -417,7 +429,9 @@ static void AskingTest() {
     using namespace botw;
     static uint8_t actor[0x1000], ai[0x100];
     Put(ai, game::Ai_actor, Address(actor));
-    OnGone([](uintptr_t) { ++g_Asked; });
+    const auto gone = [](uintptr_t) { ++g_Asked; };
+    OnGone(gone);
+    OnGone(gone);
     AskBeforeThinking([](uintptr_t) { ++g_Asked; return false; });
     AskBeforeDrops([](uintptr_t) { ++g_Asked; return false; });
     AskBeforeBowTime([] { ++g_Asked; return false; });
@@ -436,7 +450,9 @@ static void AskingTest() {
         return Slow(Address(g_Player)) && Field<uint8_t>(Address(g_Player), game::Player_flurryAsked);
     };
     Check(!all() && g_Asked == 6, "a mod is asked, and its no counts");
-    OnGone(nullptr); AskBeforeThinking(nullptr); AskBeforeDrops(nullptr); AskBeforeBowTime(nullptr); AskBeforeFlurryRush(nullptr);
+    AskBeforeThinking([](uintptr_t) { ++g_Asked; return true; });
+    Check(!all() && g_Asked == 7, "of two mods both are asked, and one no is enough");
+    g_Gone.Clear(); g_MayThink.Clear(); g_MayDrop.Clear(); g_MaySlow.Clear(); g_MayRush.Clear();
     Check(all() && !g_Asked, "without anyone to ask it is a yes");
     HoldStart(nullptr);
     Check(!Waits(), "nothing holds the start");

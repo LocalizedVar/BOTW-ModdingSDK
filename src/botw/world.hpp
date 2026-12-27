@@ -16,11 +16,11 @@ Matrix Standing(float x, float y, float z, float turn);    // upright, looking t
 bool Sane(float x, float y, float z);                      // numbers, and not far outside of the map
 
 void StartWorld();                                         // in ModMain(), any number of times
-void OnFrame(void (*f)());                                 // once per frame of the game, before its actors move. Up to 16
+void OnFrame(void (*f)());                                 // once per frame of the game, before its actors move. Up to 32
 
 // Holds the game while it starts, before it looks for save files and shows the title: for as long as `wait` returns true.
 // It is asked once per frame, and pictures are drawn meanwhile, so a mod can show a screen of its own.
-void HoldStart(bool (*wait)());                            // in ModMain()
+void HoldStart(bool (*wait)());                            // in ModMain(). Of several mods all have to be done
 
 // Link's place and turn. False while there is no Link: at the title, while loading. He stands still while the game is paused.
 bool Link(Matrix& out);

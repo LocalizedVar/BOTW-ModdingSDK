@@ -176,6 +176,38 @@ def game_ok(tmp):                                          # tests/game.py takes
     return good
 
 
+def two_mods(tmp):
+    mods = []
+    for name, value in (('First', 1), ('Second', 2)):
+        folder = os.path.join(tmp, 'together', name)
+        os.makedirs(folder)
+        with open(os.path.join(folder, 'main.cpp'), 'w') as f:
+            f.write(f'#include "base/log.hpp"\n#include "botw/world.hpp"\n#ifdef SHARED\ninline int Number() {{ static int n = {value}; return ++n; }}\n#else\n'
+                    f'namespace {{ int Number() {{ return OWN; }} }}\n#endif\n'
+                    'void ModMain() { botw::StartWorld(); base::Log("%d", Number()); }\n')
+        mods.append(sdk.Mod(name, [folder], defines=(f'-DOWN={value}',), versions=sdk.VERSIONS[:value]))
+    return mods
+
+
+def together_ok(tmp):                                      # several mods in one file
+    out = os.path.join(tmp, 'together_out')
+    good = sdk.build_together(out, 'Both', two_mods(tmp)) and module_ok(os.path.join(out, 'exefs', 'subsdk9'))
+    with open(os.path.join(out, 'obj', 'together.cpp')) as f:
+        good = good and 'RunsOneOf("1.9.0")) ModMain_First()' in f.read()
+    print('several mods in one file: ' + ('ok' if good else 'WRONG'))
+    return good
+
+
+def shared_name_ok(tmp):                                   # two that share a name by accident are refused
+    out = os.path.join(tmp, 'shared_out')
+    printed = io.StringIO()
+    with contextlib.redirect_stdout(printed):
+        shared = sdk.build_together(out, 'Both', [sdk.Mod(m.name, m.sources, defines=('-DSHARED',)) for m in two_mods(tmp)])
+    good = not shared and 'Number()' in printed.getvalue() and not os.listdir(os.path.join(out, 'exefs'))
+    print('two mods with the same name in them: ' + ('ok' if good else 'WRONG\n' + printed.getvalue()))
+    return good
+
+
 def zip_ok(tmp):
     out = os.path.join(tmp, 'zip')
     os.makedirs(os.path.join(out, 'exefs'))
@@ -196,13 +228,13 @@ with tempfile.TemporaryDirectory() as tmp:
     with ThreadPoolExecutor(4) as pc, ThreadPoolExecutor(2) as console:
         tests = [pc.submit(on_pc, name, tmp) for name in ON_PC]
         builds = [] if PC_ONLY else [console.submit(empty_mod, tmp, v) for v in [sdk.VERSIONS, *((v,) for v in sdk.VERSIONS)]]
-        builds += [console.submit(build_id_ok, tmp), console.submit(zip_ok, tmp)]
+        builds += [console.submit(build_id_ok, tmp), console.submit(zip_ok, tmp), *([] if PC_ONLY else [console.submit(together_ok, tmp)])]
     print('\n'.join(t.result()[0] for t in tests))
     ok = all([t.result()[1] for t in tests] + [b.result() for b in builds])
 ok = (PC_ONLY or subprocess.run([sys.executable, '-I', os.path.join(ROOT, 'example', 'build.py')]).returncode == 0) and ok
 ok = numbers_ok() and ok
 with tempfile.TemporaryDirectory() as folder:
-    ok = (PC_ONLY or old_module_ok(folder)) and ok
+    ok = (PC_ONLY or (old_module_ok(folder) and shared_name_ok(folder))) and ok
     ok = game_ok(folder) and ok
 ok = lines_ok() and ok
 ok = ok and sdk.release_name('Randomizer', '1.1.1') == 'Randomizer-1.1.1-SWITCH-1.9.0-EMU'

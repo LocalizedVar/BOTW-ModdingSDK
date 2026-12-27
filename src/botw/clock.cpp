@@ -1,5 +1,6 @@
 #include "clock.hpp"
 #include "base/hook.hpp"
+#include "base/list.hpp"
 #include "proc.hpp"
 
 namespace botw {
@@ -13,11 +14,11 @@ void OnCalc(uintptr_t clock) {
     g_Calc.original(clock);
 }
 
-void (*g_OnWait)(float) = nullptr;
+base::List<void (*)(float)> g_OnWait;
 base::Hook<void(uintptr_t, float)> g_PassTo;
 void OnPassTo(uintptr_t clock, float time) {
     g_PassTo.original(clock, time);
-    if (g_OnWait) g_OnWait(time / kPerHour);
+    for (const auto f : g_OnWait) f(time / kPerHour);
 }
 
 bool MaySet(float hour) { return g_Clock && hour >= 0 && hour < 24 && (hour <= 11 || Field<uint8_t>(g_Clock, game::TimeMgr_isFree)); }
@@ -44,7 +45,7 @@ bool PassTo(float hour) {
 }
 
 void OnWait(void (*f)(float hour)) {
-    g_OnWait = f;
+    g_OnWait.Add(f);
     g_PassTo.Set(game::TimeMgr_passTo, OnPassTo);
 }
 

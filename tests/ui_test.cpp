@@ -187,7 +187,7 @@ Pad ReadPad() {
     const auto h = [](base::pad::Button b) { return base::pad::Held(b); };
     Pad p{};
     p.up = h(base::pad::Button::Up); p.down = h(base::pad::Button::Down); p.left = h(base::pad::Button::Left); p.right = h(base::pad::Button::Right);
-    p.a = h(base::pad::Button::A); p.b = h(base::pad::Button::B);
+    p.a = h(base::pad::Button::A); p.b = h(base::pad::Button::B); p.l = h(base::pad::Button::L); p.r = h(base::pad::Button::R);
     return p;
 }
 }  // namespace ui
@@ -239,6 +239,26 @@ static void Settings() {
     c.Begin(&g_Fonts);
     page.Tick(c);
     Check(c.Count() && !c.dropped, "all of it fits into the picture");
+    press(0);
+    press(Mask(Button::B));
+
+    static Setting other[] = {{"other", "Other", "", kOffOn, 2}};
+    static SettingsPage second("Another mod", "sd:/Another mod/settings.txt", other), third("A third mod", "sd:/A third mod/settings.txt", other);
+    const auto all = [&](uint64_t buttons) {
+        for (const uint64_t now : {buttons, uint64_t{0}}) {
+            g_Buttons = now;
+            page.Tick(c); second.Tick(c); third.Tick(c);
+        }
+        return page.IsOpen() + 2 * second.IsOpen() + 4 * third.IsOpen();
+    };
+    all(0);
+    Check(all(Mask(Button::A) | Mask(Button::Down)) == 1, "of three mods in one file one page opens");
+    const int right = all(Mask(Button::R)), further = all(Mask(Button::R)), around = all(Mask(Button::R)), left = all(Mask(Button::L));
+    Check(right == 2 && further == 4 && around == 1 && left == 4, "L and R go through all of them");
+    c.Begin(&g_Fonts);
+    third.Tick(c);
+    Check(c.Count() && !c.dropped && all(Mask(Button::B)) == 0 && all(Mask(Button::A) | Mask(Button::Down)) == 1 && !all(Mask(Button::B)),
+          "B closes the one that is open, and then another one can open");
 }
 
 static void Unread() {

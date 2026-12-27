@@ -5,16 +5,16 @@
 
 namespace botw {
 
-void StartChests(void (*opened)(const char* chest, const char* item));     // in ModMain(). Called on one of the game's threads: be quick
+void StartChests(void (*opened)(const char* chest, const char* item));     // in ModMain(). Several can listen, on one of the game's threads: be quick
 
-// Asked every frame from when Link has touched a chest until the answer isn't Wait. Set it once, in ModMain().
+// Asked every frame from when Link has touched a chest until the answer isn't Wait. In ModMain(). Of several one No is enough.
 enum class May : uint32_t {
     Wait,                                                  // the chest and Link stand still meanwhile
     Yes,
     // It opens, but he gets nothing. The save isn't told: OpenChest() does that, or it is closed the next time.
     No,
 };
-void AskBeforeChests(May (*may)(const char* chest));        // it takes StartChests(), too. Null: no more questions
+void AskBeforeChests(May (*may)(const char* chest));        // it takes StartChests(), too
 
 // While Link() is true.
 bool ChestOpened(const char* chest);

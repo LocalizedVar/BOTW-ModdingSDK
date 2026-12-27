@@ -1,5 +1,6 @@
 #include "actors.hpp"
 #include "base/hook.hpp"
+#include "base/list.hpp"
 #include "table.hpp"
 #include "text.hpp"
 #include "world.hpp"
@@ -7,17 +8,12 @@
 namespace botw {
 namespace {
 
-void (*g_Gone)(uintptr_t) = nullptr;
-bool (*g_MayDrop)(uintptr_t) = nullptr;
-bool (*g_MayRush)() = nullptr;
-bool (*g_MaySlow)() = nullptr;
-bool (*g_MayThink)(uintptr_t) = nullptr;
+using base::AllSay;
+base::List<void (*)(uintptr_t)> g_Gone;
+base::List<bool (*)(uintptr_t)> g_MayDrop, g_MayThink;
+base::List<bool (*)()> g_MayRush, g_MaySlow;
 
-void Tell(uintptr_t actor) { if (const auto f = g_Gone) f(actor); }
-template <class... A> bool Ask(bool (*const& may)(A...), A... what) {      // a mod that asks no more says null
-    const auto f = may;
-    return !f || f(what...);
-}
+void Tell(uintptr_t actor) { for (const auto f : g_Gone) f(actor); }
 
 // The game has two functions for it: this one for some of what is picked up, the other for the rest.
 base::Hook<void(uintptr_t)> TakenHook;
@@ -34,13 +30,13 @@ void TakenHere(base::Registers& r) { Tell(r.x(static_cast<unsigned>(r.which))); 
 
 base::Hook<void(uintptr_t, uintptr_t, bool)> DropsHook;
 void Drops(uintptr_t manager, uintptr_t actor, bool what) {
-    if (Ask(g_MayDrop, actor)) DropsHook.original(manager, actor, what);
+    if (AllSay(g_MayDrop, actor)) DropsHook.original(manager, actor, what);
 }
 
 // An enemy's attack sets a byte of Link; if he is dodging then, the rush begins.
 void ForgetRush(uintptr_t link) {
     uint8_t& asked = Field<uint8_t>(link, game::Player_flurryAsked);
-    if (asked && !Ask(g_MayRush)) asked = 0;
+    if (asked && !AllSay(g_MayRush)) asked = 0;
 }
 base::Hook<void(uintptr_t)> RushHook;
 void Rush(uintptr_t link) {
@@ -50,12 +46,12 @@ void Rush(uintptr_t link) {
 void RushHere(base::Registers& r) { ForgetRush(r.x(19)); }
 
 base::Hook<bool(uintptr_t)> SlowHook;
-bool Slow(uintptr_t link) { return SlowHook.original(link) && Ask(g_MaySlow); }
+bool Slow(uintptr_t link) { return SlowHook.original(link) && AllSay(g_MaySlow); }
 
 base::Hook<void(uintptr_t)> ThinkHook;
 void Think(uintptr_t ai) {
     const uintptr_t actor = Field<uintptr_t>(ai, game::Ai_actor);
-    if (!actor || Ask(g_MayThink, actor)) ThinkHook.original(ai);
+    if (!actor || AllSay(g_MayThink, actor)) ThinkHook.original(ai);
 }
 
 bool Asked(uint32_t question) {                            // a yes or no from Link's table of functions
@@ -136,7 +132,7 @@ int ItemValue(const char* actor, const char* what, int otherwise) {
 }
 
 void OnGone(void (*gone)(uintptr_t)) {
-    g_Gone = gone;
+    g_Gone.Add(gone);
     KilledHook.Set(game::Actor_deleteKilled, Killed);
     if (TakenHook.Set(game::Actor_emitTakenAndGone, Taken)) return;
     base::WatchPlace(game::place_taken1, TakenHere, 19);
@@ -146,22 +142,22 @@ void OnGone(void (*gone)(uintptr_t)) {
 }
 
 void AskBeforeDrops(bool (*may)(uintptr_t)) {
-    g_MayDrop = may;
+    g_MayDrop.Add(may);
     DropsHook.Set(game::createDrops, Drops);
 }
 
 void AskBeforeFlurryRush(bool (*may)()) {
-    g_MayRush = may;
+    g_MayRush.Add(may);
     if (!RushHook.Set(game::Player_checkStartFlurryRush, Rush)) base::WatchPlace(game::place_flurryAsked, RushHere);
 }
 
 void AskBeforeBowTime(bool (*may)()) {
-    g_MaySlow = may;
+    g_MaySlow.Add(may);
     SlowHook.Set(game::Player_canStartBowSlowTime, Slow);
 }
 
 void AskBeforeThinking(bool (*may)(uintptr_t)) {
-    g_MayThink = may;
+    g_MayThink.Add(may);
     ThinkHook.Set(game::RootAi_calc, Think);
 }
 
