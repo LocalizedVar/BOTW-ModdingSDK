@@ -8,12 +8,13 @@ and the build. A mod on top of it doesn't have to know where things are in the g
 | Path | What |
 |---|---|
 | `src/base` | The base. Knows nothing about any one mod |
-| `src/botw` | Calls into the game: a function for every frame, Link's place, which map, puppets (actors a mod steers), a second Link with clothes, weapons and pose (`link_twin.hpp`), chests, flags, giving items, where a place is in the picture, holding the game before the title |
+| `src/botw` | Calls into the game: a function for every frame, Link's place, which map, puppets (actors a mod steers), a second Link with clothes, weapons and pose (`link_twin.hpp`), chests, flags, giving items, all actors with their names, life, blows and what they leave behind (`actors.hpp`), where a place is in the picture, holding the game before the title |
 | `src/ui` | Menus: letters from the game's own font, rows, boxes, keyboard. Copied from the randomizer |
 | `src/dev` | Steering by a file, for tests, only with `-DMOD_DEV=1` |
-| `targets/switch` | What is true for the game on the Switch, a column for each version: `game/addresses.hpp`, `game/layout.hpp` (inside the game's objects), `game/version.hpp` (how a version is recognized), `game/number.hpp` (the columns), `npdm.py` (what the program may do) |
-| `build_tools/sdk.py` | `build()` makes `subsdk9` and `main.npdm`, `release_name()` and `pack()` make the release |
-| `tests/run.py` | `py -3.12 -I tests/run.py`, must end with ALL OK |
+| `targets/switch` | What is true for the game on the Switch, a column for each version: `game/addresses.hpp`, `game/layout.hpp` (inside the game's objects), `game/version.hpp` (how a version is recognized), `game/number.hpp` (the columns) |
+| `build_tools/sdk.py` | `build()` makes `subsdk9`, `release_name()` and `pack()` make the release |
+| `tests/run.py` | Tests on the PC: `py -3.12 -I tests/run.py`, must end with ALL OK |
+| `tests/game.py` | Tests in the game: `py -3.12 -I tests/game.py <folder of a copy of Eden> <the game> [versions]`, must end with ALL OK. Takes about a minute and a half for each version |
 
 ## Versions of the game
 
@@ -40,6 +41,8 @@ A mod has a function `void ModMain()`, which runs before the game's own main fun
     a second Link, flags, chests (opened by Link, from afar, and asking first). Never on a console.
 -   The base is a copy of `src/base` of BOTW-Randomizer, without what tied it to the randomizer, and with threads (`thread.hpp`) added.
 -   **The randomizer still has its own copy.** Until it uses this one, a fault found in one has to be mended in both.
+-   There is no `main.npdm` in a mod: with one that asks for 36-bit addresses the game often stopped while starting. Version 1.0.0 needs those, so in Eden it sometimes
+    stops there, also without a mod; start it again. Whoever updates a mod has to delete its old folder first, or the old file stays.
 -   Learned: a new actor needs a few frames, and one or two more after it is released until it runs; asking again meanwhile makes a crowd. The game waits for its saving thread at the
     start, so nothing that needs the screen may hold that thread: `botw::HoldStart` holds the game earlier. Pictures aren't shown there until the framework is told to (`Framework_showsPictures`).
 -   A thread that waits for another must really sleep, `Sleep(1)`, never `Sleep(0)`: the game's threads go before a mod's, so with 0 the other never gets to run, and the game stands

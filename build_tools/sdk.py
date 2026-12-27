@@ -2,13 +2,12 @@
 
     sys.path.insert(0, os.path.join(SDK, 'build_tools'))
     import sdk
-    sdk.build(out='build/hello', name='Multiplayer', sources=['examples/hello', 'client'], include=['.'], versions=sdk.VERSIONS)
+    sdk.build(out='build/mod', name='Multiplayer', sources=['mod', 'client'], include=['.'], versions=sdk.VERSIONS)
 
-out/exefs then holds subsdk9 and main.npdm: one build for all the versions of the game it is made for. Needs devkitA64 (only its compiler, linker and headers)
+out/exefs then holds subsdk9: one build for all the versions of the game it is made for. Needs devkitA64 (only its compiler, linker and headers)
 in C:/devkitPro or $DEVKITPRO_WIN.
 """
 import hashlib
-import importlib.util
 import os
 import subprocess
 import sys
@@ -42,9 +41,6 @@ def build(out, name, sources, include=(), defines=(), target='switch', versions=
     """name: in front of the mod's lines in the log. sources: folders. versions: of the game; in others the mod does nothing. True if all went well."""
     if unknown := set(versions) - set(VERSIONS):
         raise ValueError(f'no numbers for version {", ".join(sorted(unknown))}')
-    spec = importlib.util.spec_from_file_location('npdm', os.path.join(ROOT, 'targets', target, 'npdm.py'))
-    npdm = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(npdm)
     out = os.path.abspath(out)
     os.makedirs(os.path.join(out, 'obj'), exist_ok=True)
     os.makedirs(os.path.join(out, 'exefs'), exist_ok=True)
@@ -78,7 +74,11 @@ def build(out, name, sources, include=(), defines=(), target='switch', versions=
         return False
     module = nso.make(open(elf, 'rb').read())
     open(os.path.join(out, 'exefs', 'subsdk9'), 'wb').write(module)
-    open(os.path.join(out, 'exefs', 'main.npdm'), 'wb').write(npdm.make('BOTW ' + name))
+    # No main.npdm: Eden doesn't ask for the rights in it, and one file can't fit all versions. 1.0.0 needs 36-bit addresses, and with those Eden
+    # stops while starting, about every second time; the later ones have 39. Up to SDK 1.0.0 there was one, so an old build folder still has it.
+    old = os.path.join(out, 'exefs', 'main.npdm')
+    if os.path.exists(old):
+        os.remove(old)
     print(f'{name}: subsdk9 {len(module)} bytes')
     return True
 
@@ -92,6 +92,5 @@ def pack(out, folder, project, version, target='switch', versions=DEFAULT):
     """Puts out/exefs into a release zip next to it, as `folder`/exefs. Returns its path."""
     path = os.path.join(os.path.abspath(out), release_name(project, version, target, versions=versions) + '.zip')
     with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as z:
-        for f in ('subsdk9', 'main.npdm'):
-            z.write(os.path.join(out, 'exefs', f), f'{folder}/exefs/{f}')
+        z.write(os.path.join(out, 'exefs', 'subsdk9'), f'{folder}/exefs/subsdk9')
     return path

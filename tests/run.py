@@ -25,7 +25,8 @@ if not vc:
 def on_pc(name, tmp):                                      # builds and runs tests/<name>.cpp
     bat = os.path.join(tmp, name + '.bat')
     with open(bat, 'w') as f:
-        f.write(f'@call "{vc[-1]}" >nul 2>nul\n@cl /nologo /std:c++20 /EHsc /O2 /W3 /wd4244 /utf-8 /DMOD_DEV=1 /FI"{HERE}\\pc.hpp" /I "{ROOT}\\src" "/I{ROOT}\\targets\\switch" "{HERE}\\{name}.cpp" /Fe:"{tmp}\\{name}.exe" /Fo:"{tmp}\\\\"\n')
+        f.write(f'@call "{vc[-1]}" >nul 2>nul\n@cl /nologo /std:c++20 /EHsc /O2 /W3 /wd4244 /utf-8 /DMOD_DEV=1 /FI"{HERE}\\pc.hpp" '
+                f'/I "{ROOT}\\src" "/I{ROOT}\\targets\\switch" "{HERE}\\{name}.cpp" /Fe:"{tmp}\\{name}.exe" /Fo:"{tmp}\\\\"\n')
     r = subprocess.run(['cmd', '/c', bat], capture_output=True, text=True, cwd=tmp)
     if r.returncode == 0:
         r = subprocess.run([os.path.join(tmp, name + '.exe')], capture_output=True, text=True)
@@ -47,6 +48,18 @@ def numbers_ok():                                          # no place twice in a
     return good
 
 
+def lines_ok():                                            # one thing per line: none longer than 160
+    long = []
+    for top in ('src', 'targets', 'tests', 'build_tools'):
+        for folder, _, names in os.walk(os.path.join(ROOT, top)):
+            for name in names:
+                if name.endswith(('.cpp', '.hpp', '.py')):
+                    with open(os.path.join(folder, name), encoding='utf-8') as f:
+                        long += [f'{name}:{n} is too long' for n, line in enumerate(f, 1) if len(line.rstrip('\n')) > 160]
+    print('\n'.join(long) or 'length of lines: ok')
+    return not long
+
+
 def module_ok(path):                                       # subsdk9: three parts one after the other, on pages, with the right hashes
     b = open(path, 'rb').read()
     good, end, place = b[:4] == b'NSO0', 0x101, 0
@@ -59,24 +72,13 @@ def module_ok(path):                                       # subsdk9: three part
     return good and end == len(b)
 
 
-def rights_ok(path):                                       # main.npdm: its two halves are where the head says, and it may map memory (0x74, 0x75)
-    b = open(path, 'rb').read()
-    aci, aci_size, acid, acid_size = struct.unpack_from('<4I', b, 0x70)
-    good = b[:4] == b'META' and b[acid + 0x200:acid + 0x204] == b'ACID' and b[aci:aci + 4] == b'ACI0'
-    good = good and aci + aci_size == len(b) and acid + acid_size == aci and struct.unpack_from('<Q', b, aci + 0x10)[0] == 0x01007EF00011E000
-    kernel, size = struct.unpack_from('<2I', b, aci + 0x30)
-    words = struct.unpack_from(f'<{size // 4}I', b, aci + kernel)
-    calls = {(w >> 29) * 24 + n for w in words if w & 0x1F == 0xF for n in range(24) if w >> 5 >> n & 1}
-    return good and {0x01, 0x29, 0x74, 0x75} <= calls
-
-
 def empty_mod(tmp, versions):
     out = os.path.join(tmp, 'out' + '_'.join(versions))
     if not sdk.build(out, 'Empty', [os.path.join(tmp, 'empty')], versions=versions):
         return False
-    good = module_ok(os.path.join(out, 'exefs', 'subsdk9')) and rights_ok(os.path.join(out, 'exefs', 'main.npdm'))
+    good = module_ok(os.path.join(out, 'exefs', 'subsdk9')) and os.listdir(os.path.join(out, 'exefs')) == ['subsdk9']
     if not good:
-        print(f'{versions}: subsdk9 or main.npdm is WRONG')
+        print(f'{versions}: subsdk9 is WRONG, or not alone in exefs')
     return good
 
 
@@ -90,6 +92,7 @@ with tempfile.TemporaryDirectory() as tmp:
     print('\n'.join(t.result()[0] for t in tests))
     ok = all([t.result()[1] for t in tests] + [b.result() for b in builds])
 ok = numbers_ok() and ok
+ok = lines_ok() and ok
 ok = ok and sdk.release_name('Randomizer', '1.1.1') == 'Randomizer-1.1.1-SWITCH-1.9.0-EMU'
 ok = ok and sdk.release_name('Randomizer', '1.2.0', versions=sdk.VERSIONS) == 'Randomizer-1.2.0-SWITCH-EMU'
 print('ALL OK' if ok else 'FAILED')
