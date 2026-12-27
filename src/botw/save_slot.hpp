@@ -67,7 +67,7 @@ public:
     template <class Fill> bool Save(const char* path, uint32_t format, Fill fill) {
         if (m_Unread[0]) {
             uint32_t n = 0;
-            const bool same = Same(path, m_Unread);
+            const bool same = !strcmp(path, m_Unread);
             if (disk.Read(m_Unread, m_File, sizeof(m_File), n) != SlotRead::Read) {
                 if (!same) disk.Write(path, m_File, 0);    // another slot: its file belongs to the save that is being replaced
                 return false;
@@ -78,7 +78,7 @@ public:
         if (m_Whole) return disk.Write(path, m_File, m_Whole);
         const uint32_t n = fill(m_File + sizeof(Head), kMostKept);
         if (n > kMostKept) {
-            if (!Same(path, m_Path)) disk.Write(path, m_File, 0);          // as above: better none than those of another game
+            if (strcmp(path, m_Path)) disk.Write(path, m_File, 0);          // as above: better none than those of another game
             Remember(path);
             return false;
         }
@@ -99,10 +99,6 @@ private:
         uint8_t f[4];
         memcpy(f, &format, 4);
         return base::Crc32(m_File + sizeof(Head), size, base::Crc32(f, 4));
-    }
-    static bool Same(const char* a, const char* b) {
-        while (*a && *a == *b) ++a, ++b;
-        return *a == *b;
     }
 
     static void Copy(char (&to)[64], const char* path) {

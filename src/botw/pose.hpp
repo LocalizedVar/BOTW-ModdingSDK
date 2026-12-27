@@ -2,9 +2,7 @@
 // How a Link stands, in numbers small enough to send many times a second. No game is needed here: it runs on a PC, too.
 #include <cstddef>
 #include <cstdint>
-#ifdef _MSC_VER
-#include <cmath>
-#endif
+#include "base/root.hpp"
 
 namespace botw {
 
@@ -30,11 +28,7 @@ inline constexpr size_t kPoseBytes = 1 + 4 + 4 * kTurningCount + 6 * kShiftingCo
 
 namespace pose {
 
-#ifdef _MSC_VER
-inline float Root(float v) { return std::sqrt(v); }
-#else
-inline float Root(float v) { return __builtin_sqrtf(v); }     // one instruction: there is no C library
-#endif
+using base::Root;
 inline float Clamp(float v, float most) { return v > most ? most : v < -most ? -most : v == v ? v : 0; }
 
 // The three smaller numbers with 10 bits each, and which one is missing.

@@ -10,11 +10,8 @@ namespace ui {
 inline unsigned Len(const char* s) { unsigned n = 0; while (s && s[n]) ++n; return n; }
 
 inline bool Eq(const char* a, const char* b) { return !strcmp(a, b); }
-inline bool StartsWith(const char* s, const char* pre) {
-    while (*pre) if (*s++ != *pre++) return false;
-    return true;
-}
 
+using base::StartsWith;
 using base::Str;
 
 inline constexpr uint32_t Fnv32(const char* s, uint32_t h = 2166136261u) {

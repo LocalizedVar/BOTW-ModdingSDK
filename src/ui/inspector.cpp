@@ -2,6 +2,7 @@
 #include "base/files.hpp"
 #include "base/log.hpp"
 #include "base/pad.hpp"
+#include "base/root.hpp"
 #include "botw/actors.hpp"
 #include "botw/flags.hpp"
 #include "botw/link.hpp"
@@ -72,9 +73,7 @@ void Inspector::LookAround() {
         const botw::Matrix& p = botw::PlaceOf(a);
         float far = 0;
         to.seen = botw::InPicture(p.X(), p.Y() + 0.5f, p.Z(), to.across, to.up, far);
-        float root = near[i].squared > 1 ? near[i].squared : 1;                    // no maths library is linked
-        for (int step = 0; step < 12; ++step) root = 0.5f * (root + near[i].squared / root);
-        to.metres = root;
+        to.metres = base::Root(near[i].squared);
     }
 }
 

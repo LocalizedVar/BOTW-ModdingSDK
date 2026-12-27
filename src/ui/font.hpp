@@ -4,6 +4,7 @@
 //
 // The file: Yaz0 around a SARC of BFFNT 4 fonts, each a BNTX texture in BC4. No game is needed here.
 #include <cstdint>
+#include "base/root.hpp"
 #include "font5x7.hpp"
 #include "text_util.hpp"
 
@@ -239,19 +240,13 @@ inline bool LoadFont(const View& file, uint8_t* atlas, Font& out, uint32_t first
 
 inline float Clamp01(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 inline float Abs(float v) { return v < 0 ? -v : v; }
-inline float Sqrt(float v) {
-    if (v <= 0) return 0;
-    float r = v > 1 ? v : 1;
-    for (int i = 0; i < 12; ++i) r = 0.5f * (r + v / r);
-    return r;
-}
 
 inline void Shapes(uint8_t* atlas) {
     for (int y = 0; y < kGlow.h; ++y)          // frame glow, drawn 9-sliced: 0 at the edge, 1 at 16 px in
         for (int x = 0; x < kGlow.w; ++x) {
             const float fx = x + 0.5f, fy = y + 0.5f;
             const float dx = fx < 16 ? 16 - fx : fx > 48 ? fx - 48 : 0, dy = fy < 16 ? 16 - fy : fy > 48 ? fy - 48 : 0;
-            const float t = Clamp01(1.0f - Sqrt(dx * dx + dy * dy) / 16.0f);
+            const float t = Clamp01(1.0f - base::Root(dx * dx + dy * dy) / 16.0f);
             Put(atlas, kGlow.x + x, kGlow.y + y, static_cast<uint32_t>(255.0f * t * t));
         }
     for (int y = 0; y < kDiamond.h; ++y)
@@ -266,7 +261,7 @@ inline void Shapes(uint8_t* atlas) {
     for (int y = 0; y < kDisc.h; ++y)
         for (int x = 0; x < kDisc.w; ++x) {
             const float dx = x + 0.5f - 20, dy = y + 0.5f - 20;
-            Put(atlas, kDisc.x + x, kDisc.y + y, static_cast<uint32_t>(255.0f * Clamp01(19.0f - Sqrt(dx * dx + dy * dy))));
+            Put(atlas, kDisc.x + x, kDisc.y + y, static_cast<uint32_t>(255.0f * Clamp01(19.0f - base::Root(dx * dx + dy * dy))));
         }
     for (int y = 0; y < kWhite.h; ++y) for (int x = 0; x < kWhite.w; ++x) Put(atlas, kWhite.x + x, kWhite.y + y, 255);
 }

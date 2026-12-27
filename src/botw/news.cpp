@@ -1,5 +1,6 @@
 #include "news.hpp"
 #include <atomic>
+#include <cstring>
 #include "actors.hpp"
 #include "base/hook.hpp"
 #include "base/list.hpp"
@@ -16,14 +17,7 @@ namespace {
 base::List<void (*)(const News&)> g_OnNews;
 void Tell(Happened what, const char* name, int count) { for (const auto f : g_OnNews) f({what, name, count}); }
 
-bool StartsWith(const char* s, const char* with) {
-    while (*with && *s == *with) ++s, ++with;
-    return !*with;
-}
-bool Same(const char* a, const char* b) {
-    while (*a && *a == *b) ++a, ++b;
-    return *a == *b;
-}
+using base::StartsWith;
 
 // ---- items and bosses: the game's threads bring them here, and the next frame tells ----
 
@@ -159,13 +153,13 @@ bool IsBoss(const char* actor) {
                                       "Spear_Castle", "Sword_Castle", "Lsword_Castle", "Bow_Castle"};
     constexpr const char* kOthers[] = {"Enemy_Sandworm", "Enemy_SandwormR", "Enemy_Ganon", "Enemy_GanonBeast", "Enemy_Assassin_Senior",
                                        "Priest_Boss_Normal", "Priest_Boss_Giant"};
-    for (const char* other : kOthers) if (Same(actor, other)) return true;
+    for (const char* other : kOthers) if (!strcmp(actor, other)) return true;
     if (!StartsWith(actor, "Enemy_")) return false;
     actor += 6;
     for (const char* kind : kKinds) {
         if (!StartsWith(actor, kind)) continue;
         while (*kind) ++kind, ++actor;
-        for (const char* which : kWhich) if (Same(actor, which)) return true;      // not its arms and weak points
+        for (const char* which : kWhich) if (!strcmp(actor, which)) return true;      // not its arms and weak points
         return false;
     }
     return false;

@@ -4,6 +4,11 @@
 
 namespace base {
 
+inline bool StartsWith(const char* s, const char* with) {
+    while (*with && *s == *with) ++s, ++with;
+    return !*with;
+}
+
 template <unsigned N>
 struct Str {
     char s[N] = {};

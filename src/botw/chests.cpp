@@ -35,8 +35,7 @@ Name NameOf(uintptr_t actor) {
 }
 bool IsChest(uintptr_t actor) {
     const char* n = Field<const char*>(actor, game::Actor_name);
-    for (int i = 0; i < 5; ++i) if (!n || n[i] != "TBox_"[i]) return false;
-    return true;
+    return n && base::StartsWith(n, "TBox_");
 }
 
 // Which the game has marked as opened, but whose content isn't known yet: KeyOf() of each, 0 none. The oldest goes first: Tell() takes a chest's

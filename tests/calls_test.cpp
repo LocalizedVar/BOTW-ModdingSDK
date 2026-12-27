@@ -42,9 +42,7 @@
 #define g_At g_FlagAt
 #define g_Frame g_NewsFrame
 #define Same SameName
-#define StartsWith NewsStartsWith
 #include "botw/news.cpp"
-#undef StartsWith
 #undef Same
 #undef g_Frame
 #undef g_At

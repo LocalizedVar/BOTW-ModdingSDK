@@ -1,5 +1,6 @@
 #include "save_data.hpp"
 #include <atomic>
+#include <cstring>
 #include "base/hook.hpp"
 #include "base/list.hpp"
 #include "base/log.hpp"
@@ -69,8 +70,7 @@ int SlotOf(const char* path, const char* file) {
     int slot = 0, digits = 0;
     for (; *path >= '0' && *path <= '9' && digits < 3; ++digits) slot = slot * 10 + (*path++ - '0');
     if (!digits || *path++ != '/') return -1;
-    while (*file && *file == *path) ++file, ++path;
-    return *file || *path ? -1 : slot;
+    return strcmp(path, file) ? -1 : slot;
 }
 
 // Opens every file of a save, on the saving thread. The game commits a save after its last file, so what is written beside that one lands with it or
@@ -83,7 +83,7 @@ bool OnOpen(void* manager, const Text* device, const Text* path, int mode, bool 
     --s_Depth;
     constexpr int kRead = 0, kWrite = 1;
     if (!ok || s_Depth || (mode != kRead && mode != kWrite) || !device || !path || !device->characters || !path->characters) return ok;
-    for (int i = 0; i < 4; ++i) if (device->characters[i] != "save"[i]) return ok;
+    if (!base::StartsWith(device->characters, "save")) return ok;
     if (const int slot = SlotOf(path->characters, "game_data.sav"); slot >= 0) {
         if (mode == kWrite) Tell(SlotUse::Save, static_cast<unsigned>(slot));
         else if (!g_IsNew) Tell(SlotUse::Load, static_cast<unsigned>(slot));
@@ -107,11 +107,8 @@ void KeepInSave(const SaveData& data) {
     if (!IsFileOfAMod(data.file)) { base::Log("KeepInSave: %s is no name for a file of a mod", data.file ? data.file : "null"); return; }
     Start();
     if (g_Count >= kMost) { base::Log("KeepInSave: no room for %s", data.file); return; }
-    for (unsigned i = 0; i < g_Count; ++i) {
-        const char *a = g_Data[i].file, *b = data.file;
-        while (*a && *a == *b) ++a, ++b;
-        if (*a == *b) { base::Log("KeepInSave: there is a %s already", data.file); return; }
-    }
+    for (unsigned i = 0; i < g_Count; ++i)
+        if (!strcmp(g_Data[i].file, data.file)) { base::Log("KeepInSave: there is a %s already", data.file); return; }
     g_Data[g_Count++] = data;
 }
 

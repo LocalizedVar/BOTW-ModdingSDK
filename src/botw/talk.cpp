@@ -1,5 +1,6 @@
 #include "talk.hpp"
 #include <atomic>
+#include <cstring>
 #include <initializer_list>
 #include "base/hook.hpp"
 #include "base/log.hpp"
@@ -31,10 +32,6 @@ constexpr uint16_t kFirstNumber = 9711;                    // the game's own go 
 
 TalkText<200> g_Texts[kLabelCount];                        // the screens keep a pointer: one is only written while it isn't shown
 
-bool Same(const char* a, const char* b) {
-    while (*a && *a == *b) ++a, ++b;
-    return *a == *b;
-}
 #if SWITCH_BUILD
 constexpr unsigned kAddressBits = 39;
 #else
@@ -46,7 +43,7 @@ bool IsAddress(uintptr_t p) { return p >= 0x1000000 && p < uintptr_t{1} << kAddr
 
 const TalkText<200>* Find(const char* label) {             // called for every text of the game
     if (!label || (label[0] != 'M' && label[0] != '9')) return nullptr;
-    for (unsigned i = 0; i < kLabelCount; ++i) if (Same(label, kLabels[i])) return &g_Texts[i];
+    for (unsigned i = 0; i < kLabelCount; ++i) if (!strcmp(label, kLabels[i])) return &g_Texts[i];
     return nullptr;
 }
 
@@ -96,10 +93,10 @@ base::Hook<const void*(uintptr_t, const Text*)> SetHook;
 const void* OnSet(uintptr_t manager, const Text* name) {
     static constexpr char kOurs = 0;                       // not null: there is such a file
     const char* const file = name ? name->characters : nullptr;
-    const bool say = file && Same(file, kSayTexts);
+    const bool say = file && !strcmp(file, kSayTexts);
     const void* const set = say ? nullptr : SetHook.original(manager, name);
     if (game::Has(game::MessageSet_findMessage)) return say ? &kOurs : set;
-    if (!say && (!set || !file || !Same(file, kFlowTexts))) return set;
+    if (!say && (!set || !file || strcmp(file, kFlowTexts))) return set;
     const Lock lock(g_Copying);
     const void* const copy = g_Copies.Of(reinterpret_cast<uintptr_t>(set), kLabels, kLabelCount);
     if (!copy) base::Log("talk: %s is not what was expected", file);

@@ -41,7 +41,7 @@ template <class F> static void Function(uint32_t at, F* f) {
 static void Spoken(const Text* file, const Text* label) {
     const auto* t = Find(label->characters);
     for (unsigned i = 0; t && i < t->n; ++i) g_Said += static_cast<char>(t->s[i]);
-    g_Said += Same(file->characters, kSayTexts) ? "." : "?";
+    g_Said += !strcmp(file->characters, kSayTexts) ? "." : "?";
     Put(g_Low, game::DungeonMessage_state, 1u);
 }
 
