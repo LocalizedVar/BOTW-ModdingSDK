@@ -68,7 +68,8 @@ Several small mods in one file, because only one `subsdk9` can run: `sdk.build_t
 -   Tried in the Eden emulator, in each of the five versions: drawing, buttons, holding the start, Link's place, look and pose, a place in the picture, giving items, puppets,
     a second Link, flags, chests (opened by Link, from afar, and asking first), hearts, rupees, the clock, the weather, stamps, sounds, taking Link near and far, the page of settings,
     data in the save (saved in the menu, loaded after Link has died), news of items, shrines and bosses, lines and questions, the inspector.
-    Never on a console. Not tried in the game: news of quests and Divine Beasts, data in a save through a whole new game, several mods in one file.
+    Never on a console. Several mods in one file: in 1.9.0 and 1.6.0. Not tried in the
+    game: news of quests and Divine Beasts, data in a save through a whole new game.
 -   BOTW-Multiplayer and BOTW-Randomizer both build on it: after a change here, build and test both. Of the randomizer's `src/rando`, `ui`, `message_copies.hpp`
     and the rules for data in the save have moved here.
 -   There is no `main.npdm` in a mod: with one that asks for 36-bit addresses the game often stopped while starting. Version 1.0.0 needs those, so in Eden it sometimes
