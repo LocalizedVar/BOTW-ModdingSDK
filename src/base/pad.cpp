@@ -30,17 +30,18 @@ template <class T> void Put(T& v, T to) { __atomic_store_n(&v, to, __ATOMIC_RELA
 
 uint64_t g_Buttons = 0, g_Left = 0, g_Right = 0;           // the sticks: x and y in one, so both are from the same poll
 unsigned g_From = 0;                           // which controller they are of; 0 none
-unsigned g_AllFor = 0;
-uint64_t g_HideMask = 0, g_PressMask = 0;
-unsigned g_HideFor = 0, g_PressFor = 0;
+// For how many polls (the upper half) which buttons: in one, so that nobody sees the one without the other.
+uint64_t g_HideAll = 0, g_Hide = 0, g_Press = 0;
 #if MOD_DEV
 uint64_t g_PretendButtons = 0, g_PretendLeft = 0, g_PretendRight = 0;
 #endif
 
-bool Count(unsigned& left) {                   // one poll less; true while there were any
-    unsigned n = Get(left);
-    while (n && !__atomic_compare_exchange_n(&left, &n, n - 1, true, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {}
-    return n != 0;
+constexpr uint64_t kOnePoll = uint64_t{1} << 32;
+uint64_t For(unsigned polls, uint64_t buttons) { return polls * kOnePoll | (buttons & (kOnePoll - 1)); }
+uint64_t Take(uint64_t& of) {                  // the buttons, for one poll less; none when it is over
+    uint64_t v = Get(of);
+    while (v >= kOnePoll && !__atomic_compare_exchange_n(&of, &v, v - kOnePoll, true, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {}
+    return v >= kOnePoll ? v & (kOnePoll - 1) : 0;
 }
 uint64_t Pack(int32_t x, int32_t y) { return static_cast<uint64_t>(static_cast<uint32_t>(x)) << 32 | static_cast<uint32_t>(y); }
 void Unpack(uint64_t stick, int32_t& x, int32_t& y) {
@@ -85,8 +86,7 @@ void Pass(State* states, int count, uint32_t id, unsigned style) {
     Put(g_Left, Pack(states[0].leftX, states[0].leftY));
     Put(g_Right, Pack(states[0].rightX, states[0].rightY));
 
-    const bool all = Count(g_AllFor);
-    const uint64_t hide = Count(g_HideFor) ? Get(g_HideMask) : 0, press = Count(g_PressFor) ? Get(g_PressMask) : 0;
+    const uint64_t all = Take(g_HideAll), hide = Take(g_Hide), press = Take(g_Press);
     for (int i = 0; i < count; ++i) {
         State& s = states[i];
         if (all) { s.buttons = 0; s.leftX = s.leftY = s.rightX = s.rightY = 0; }
@@ -128,10 +128,10 @@ bool Held(Button b) { return Get(g_Buttons) & Mask(b); }
 void LeftStick(float& x, float& y) { Read(g_Left, x, y); }
 void RightStick(float& x, float& y) { Read(g_Right, x, y); }
 
-void HideAll(unsigned polls) { Put(g_AllFor, polls); }
-void Hide(uint64_t buttons, unsigned polls) { Put(g_HideMask, buttons); Put(g_HideFor, polls); }
-void Press(uint64_t buttons, unsigned polls) { Put(g_PressMask, buttons); Put(g_PressFor, polls); }
-void StopPressing() { Put(g_PressFor, 0u); }
+void HideAll(unsigned polls) { Put(g_HideAll, For(polls, 1)); }
+void Hide(uint64_t buttons, unsigned polls) { Put(g_Hide, For(polls, buttons)); }
+void Press(uint64_t buttons, unsigned polls) { Put(g_Press, For(polls, buttons)); }
+void StopPressing() { Put(g_Press, uint64_t{0}); }
 
 #if MOD_DEV
 void Pretend(uint64_t buttons, const Sticks& s) {
