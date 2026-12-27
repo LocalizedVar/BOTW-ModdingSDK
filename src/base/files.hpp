@@ -17,6 +17,7 @@ struct WriteOption { int flags; };
 enum { kOpenRead = 1, kOpenWrite = 2 };        // for OpenFile
 enum { kListFolders = 1, kListFiles = 2 };     // for OpenDirectory
 inline constexpr WriteOption kFlush{1};
+inline constexpr uint32_t kPathNotFound = 0x202;           // the answer when there is no such file; any other but 0 is a failure
 
 uint32_t OpenFile(FileHandle* out, const char* path, int mode);
 void CloseFile(FileHandle file);
@@ -46,8 +47,9 @@ void StartFiles();                             // before the game's main functio
 bool FilesReady();                             // nn::fs works and "sd:" is there
 bool GameFilesReady();                         // nn::fs works, for the game's own files ("content:"). There may be no SD card
 
-// The whole file, or its first `most` bytes. False if there is none.
+// The whole file, or its first `most` bytes. False if there is none, or if it can't be read: ask IsMissing() before replacing what may still be there.
 bool ReadWhole(const char* path, void* to, size_t most, size_t& size);
+bool IsMissing(const char* path);              // there is no such file, for sure
 // Creates or replaces the file. The new content is written to "<path>.part" and is called "<path>.new" once it is whole; then it takes the old one's
 // place. So wherever a crash comes, the old content or the new one is there: ReadWhole() takes "<path>.new" if there is no file.
 bool WriteWhole(const char* path, const void* from, size_t size);

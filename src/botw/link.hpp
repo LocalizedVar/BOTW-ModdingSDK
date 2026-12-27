@@ -1,5 +1,5 @@
 #pragma once
-// Link's hearts and his money. On the game's thread, while Link() is true. His place is in world.hpp, what he carries in items.hpp.
+// Link's hearts, his money, and what he is doing. On the game's thread, while Link() is true. His place is in world.hpp, what he carries in items.hpp.
 // StartWorld() has to be in ModMain(), or there is no Link: then all are 0 or false.
 
 namespace botw {
@@ -12,5 +12,7 @@ bool SetMostHearts(int quarters);                          // whole hearts, 4 to
 
 int Rupees();
 bool AddRupees(int by);                                    // less than 0 takes some. False if he hasn't got that many: then nothing is taken
+
+bool Gliding();                                            // the paraglider is out
 
 }  // namespace botw

@@ -93,4 +93,9 @@ bool AddRupees(int by) {
     return true;
 }
 
+bool Gliding() {
+    const uintptr_t link = LinkActor();
+    return link && (Field<uint8_t>(link, game::Player_gliding) & game::kGliding);
+}
+
 }  // namespace botw

@@ -21,9 +21,14 @@ static std::map<std::string, std::string> g_Card;
 static std::string g_Open;
 static int g_StopAfter = -1;                               // the console is switched off after so many changes to the card; -1 never
 static bool Off() { return g_StopAfter == 0 || (g_StopAfter > 0 && --g_StopAfter < 0); }
-static bool g_Full = false;
+static bool g_Full = false, g_Unsure = false;               // g_Unsure: nothing can be opened
 namespace nn::fs {
-uint32_t OpenFile(FileHandle*, const char* path, int) { if (!g_Card.count(path)) return 1; g_Open = path; return 0; }
+uint32_t OpenFile(FileHandle*, const char* path, int) {
+    if (g_Unsure) return 1;
+    if (!g_Card.count(path)) return kPathNotFound;
+    g_Open = path;
+    return 0;
+}
 void CloseFile(FileHandle) {}
 uint32_t CreateFile(const char* path, long size) { if (Off() || g_Card.count(path)) return 1; g_Card[path] = std::string(size, '\0'); return 0; }
 uint32_t CreateDirectory(const char*) { return 0; }
@@ -169,6 +174,11 @@ static void Files() {
     const bool said = !base::WriteWhole(kPath, "newer", 5);
     g_Full = false;
     Check(said && Reads(kPath, "old") && g_Card.size() == 1, "a full card: the old file stays, and nothing is left lying around");
+    g_Unsure = true;
+    const bool unsure = !base::IsMissing(kPath) && !base::IsMissing("sd:/none") && !Reads(kPath, "old");
+    g_Unsure = false;
+    g_Card["sd:/half.new"] = "newer";
+    Check(unsure && !base::IsMissing(kPath) && base::IsMissing("sd:/none") && !base::IsMissing("sd:/half"), "one that can't be opened isn't missing");
     Check(!base::WriteWhole((std::string("sd:/") + std::string(600, 'x')).c_str(), "x", 1), "a path that is too long is turned down");
 
     g_Redirected = 0;

@@ -65,8 +65,11 @@ void Files() {
     base::ListFiles(kFolder, [](void*, const char*) { ++s_Files; }, nullptr);
     Say(s_Files == 1, "one file is in the folder");
     Say(base::MoveFile(kPath, kNew) && is("newer") && base::WriteWhole(kPath, "again", 5) && is("again"), "what a crash leaves is read and replaced");
+    const bool there = !base::IsMissing(kPath);
     Say(base::RemoveFile(kPath) && !is(""), "a file is removed");
+    const bool gone = base::IsMissing(kPath);
     base::DeleteFolder(kFolder);
+    Say(there && gone && base::IsMissing(kPath), "and is missing then, with its folder, too");
 }
 
 constexpr const char* kThree[] = {"None", "Some", "All"};
@@ -148,7 +151,7 @@ void Opened(const char*, const char* item) {
 botw::Matrix g_At0;
 unsigned g_Step = 0, g_Frames = 0, g_Gone = 0;             // of this step: frames with Link there, and without
 void Next() { ++g_Step; g_Frames = g_Gone = 0; }
-constexpr unsigned kLast = 17;
+constexpr unsigned kLast = 18;
 
 // ---- actors ----
 std::atomic<unsigned> g_GoneApples{0}, g_DropsAsked{0}, g_RushAsked{0};
@@ -591,6 +594,23 @@ void Step() {
             Say(s_Loads && x * x + z * z < 100 * 100, "after a loading screen he is there");
             base::Log("he is at %f %f %f in %s", g_At.X(), g_At.Y(), g_At.Z(), botw::MapName());
             Look("travelled");
+            return Next();
+        }
+        case 17: {                                         // he glides
+#if MOD_DEV
+            static unsigned s_Glides = 0;
+            if (g_Frames == 60) {
+                Say(!botw::Gliding(), "he stands");
+                botw::SetFlag("IsGet_PlayerStole2", true);
+                Say(botw::GiveLink("PlayerStole2") == botw::Gave::Yes, "he gets the paraglider");
+            }
+            if (g_Frames == 150) botw::Warp(g_At.X(), g_At.Y() + 200, g_At.Z());
+            if (g_Frames > 170) s_Glides += botw::Gliding();
+            base::pad::Pretend(g_Frames > 175 && g_Frames % 20 < 5 && !s_Glides ? Mask(Button::X) : 0, {});
+            if (s_Glides == 20) Look("glides");
+            if (g_Frames < 900 && s_Glides < 40) return;
+            Say(s_Glides == 40, "and glides");
+#endif
             return Next();
         }
         case kLast:

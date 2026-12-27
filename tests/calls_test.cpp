@@ -174,6 +174,10 @@ static void HeartsTest() {
           "whole ones only, and no more than that");
     g_Life = 0;
     Check(!SetHearts(4) && Hearts() == 0, "who has none left stays down");
+    const bool before = Gliding();
+    g_Player[game::Player_gliding] = game::kGliding;
+    Check(!before && Gliding(), "the paraglider is out");
+    g_Player[game::Player_gliding] = 0;
     g_Life = 12;
 }
 

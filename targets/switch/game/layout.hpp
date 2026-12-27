@@ -105,6 +105,8 @@ inline constexpr uint32_t DialogChoices_count = 0x61;      // one byte of what M
 inline constexpr uint32_t kDialogWaits = 2;                // of the states: the page is there, and A goes on
 
 // Link's own numbers, the clock, the map, sounds
+inline constexpr Number Player_gliding{0xced, 0xced, 0xced, 0xbdd};               // act::PlayerBase, what isParagliderOut() reads: one byte
+inline constexpr uint8_t kGliding = 0x80;
 inline constexpr uint32_t PlayerInfo_maxLife = 0xa0;       // float, in quarters of a heart
 // world::TimeMgr: the time of day, 360 to a day; and the next one, which it takes over by itself, less than 0: none
 inline constexpr uint32_t TimeMgr_time = 0xb8;

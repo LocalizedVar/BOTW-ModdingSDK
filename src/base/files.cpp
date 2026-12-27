@@ -117,6 +117,17 @@ bool ReadWhole(const char* path, void* to, size_t most, size_t& size) {
     return ok;
 }
 
+bool IsMissing(const char* path) {
+    const auto missing = [](const char* one) {
+        nn::fs::FileHandle file{};
+        const uint32_t rc = nn::fs::OpenFile(&file, one, nn::fs::kOpenRead);
+        if (!rc) nn::fs::CloseFile(file);
+        return rc == nn::fs::kPathNotFound;
+    };
+    const Beside beside(path);
+    return Allowed(path) && missing(path) && (!beside.fits || missing(beside.fresh));
+}
+
 bool WriteWhole(const char* path, const void* from, size_t size) {
     const Beside beside(path);
     if (!Allowed(path) || !beside.fits || !Settle(path, beside)) return false;
