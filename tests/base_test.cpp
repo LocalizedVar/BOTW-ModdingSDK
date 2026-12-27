@@ -288,6 +288,9 @@ static void Hooks() {
 
 static void Texture() {
     using namespace base::screen;
+    OnFrame(nullptr);
+    OnReady(nullptr);
+    Check(!g_FrameCount && !g_ReadyCount, "null is no function to draw with");
     static uint8_t pixels[kTextureWidth * kTextureHeight * 4], one[4 * 4 * 4] = {1};
     Check(!ChangeTexture(0, 0, 4, 4, one) && SetTexture(pixels), "no part is changed before there is a texture");
     const unsigned w = kTextureWidth, h = kTextureHeight;

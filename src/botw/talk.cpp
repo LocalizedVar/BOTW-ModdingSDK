@@ -336,14 +336,15 @@ void StartTalk() {
 }
 
 bool Say(const char* text) {
-    if (!g_Started || g_SayWaits) return false;
+    if (!g_Started || g_SayWaits || !text) return false;
     if (!g_Texts[g_SayNext].Write(text, 43, 3)) base::Log("talk: too long, the end is missing: %s", text);
     g_SayTries = 0;
     return g_SayWaits = true;
 }
 
 bool Ask(const char* text, const char* const* answers, unsigned count, void (*answered)(int)) {
-    if (!g_Started || g_Stage != Stage::Nothing || count == 1 || count > kMostChoices) return false;
+    if (!g_Started || g_Stage != Stage::Nothing || count == 1 || count > kMostChoices || !text || (count && !answers)) return false;
+    for (unsigned i = 0; i < count; ++i) if (!answers[i]) return false;
     auto& box = g_Texts[kTalkLabel];
     if (!box.Write(text, 40, 3)) base::Log("talk: too long, the end is missing: %s", text);
     for (unsigned i = 0; i < count; ++i)

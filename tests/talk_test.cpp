@@ -130,6 +130,11 @@ static void AskTest() {
     Check(!Say("x") && !AskIt(2), "nothing without StartTalk()");
     g_Started = true;
     Check(!AskIt(1) && !AskIt(5), "one answer is no question, and four are the most");
+    constexpr const char* kAnswers[] = {"This answer is a little too long to fit", "No", nullptr};
+    const std::string wide = "Which" + std::string(190, ' ') + "one?";
+    Check(!Ask(wide.c_str(), kAnswers, 2, nullptr) && !Asking(), "nor is there one without room for its answers");
+    Check(!Ask(nullptr, kAnswers, 2, nullptr) && !Ask("Which?", nullptr, 2, nullptr) && !Ask("Which?", kAnswers, 3, nullptr) && !Say(nullptr) && !Asking(),
+          "null is no text");
 
     AskIt(2);
     Frames(20);

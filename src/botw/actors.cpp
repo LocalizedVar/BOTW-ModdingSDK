@@ -124,7 +124,7 @@ bool LinkSpins() {
 
 int ItemValue(const char* actor, const char* what, int otherwise) {
     const uintptr_t info = *base::Slot<uintptr_t>(game::slot_InfoData);
-    if (!info) return otherwise;
+    if (!info || !actor || !what) return otherwise;
     const int at = table::Find(Field<const uint32_t*>(info, game::InfoData_hashes), Field<int>(info, game::InfoData_count), table::Crc32(actor));
     if (at < 0) return otherwise;
     const uint8_t* const file = Field<const uint8_t*>(info, game::InfoData_file);

@@ -248,6 +248,7 @@ void Start() {
 }
 
 void OnReady(ReadyFunction f) {
+    if (!f) return;
     if (g_ReadyCount >= kMaxFunctions) {
         Log("OnReady: no room");
         return;
@@ -256,6 +257,7 @@ void OnReady(ReadyFunction f) {
     __atomic_store_n(&g_ReadyCount, g_ReadyCount + 1, __ATOMIC_RELEASE);       // the drawing thread may be looking
 }
 void OnFrame(FrameFunction f) {
+    if (!f) return;
     if (g_FrameCount >= kMaxFunctions) {
         Log("OnFrame: no room");
         return;

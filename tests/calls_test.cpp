@@ -690,6 +690,7 @@ static void WorldTest() {
     Put(info, game::InfoData_file, Address(file));
     Put(info, game::InfoData_count, 1);
     Check(early == -1 && ItemValue("Weapon_Sword_001", "attackPower") == 5 && ItemValue("Weapon_Sword_002", "attackPower", -7) == -7, "the table of actors");
+    Check(ItemValue(nullptr, "attackPower", -7) == -7 && ItemValue("Weapon_Sword_001", nullptr, -7) == -7, "null is in none");
 
     std::string versions;
     for (const game::Version& v : game::kVersions) if (game::MadeFor(v)) versions += std::string(v.name) + " ";
