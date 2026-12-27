@@ -17,8 +17,6 @@ namespace {
 
 using namespace nvn;
 
-// ---- what the game has ----------------------------------------------------
-
 struct Graphics {                                              // sead::GraphicsNvn
     uint8_t start;
     Device* device() { return *reinterpret_cast<Device**>(&start + game::Graphics_device); }
@@ -37,11 +35,10 @@ bool Target(const uint8_t* display, const Texture*& texture, Size& size) {
     const uint8_t count = display[game::Display_count];
     if (index < 0 || index >= count || count > 4) return false;
     texture = reinterpret_cast<const Texture* const*>(display + game::Display_textures)[index];
-    size = {static_cast<int>(*reinterpret_cast<const float*>(display + game::Display_size)), static_cast<int>(*reinterpret_cast<const float*>(display + game::Display_size + 4))};
+    const float* const wide = reinterpret_cast<const float*>(display + game::Display_size);
+    size = {static_cast<int>(wide[0]), static_cast<int>(wide[1])};
     return texture && size.width > 0 && size.height > 0;
 }
-
-// ---- memory ---------------------------------------------------------------
 
 constexpr size_t kPage = 0x1000;
 constexpr unsigned kTurns = 4;                                 // pictures that may still be on their way to the screen
@@ -74,8 +71,6 @@ VertexAttribState g_Attributes[3];
 VertexStreamState g_Stream;
 uint64_t g_TextureHandle = 0;
 
-// ---- state ----------------------------------------------------------------
-
 constexpr unsigned kMaxFunctions = 8;
 FrameFunction g_Frame[kMaxFunctions];
 ReadyFunction g_Ready[kMaxFunctions];
@@ -92,8 +87,6 @@ base::Hook<void(uint8_t*)> g_ProcDraw;
 using EndRecording = uint64_t (*)(CommandBuffer*);
 EndRecording g_EndRecording = nullptr;
 CommandBuffer* g_Main = nullptr;                               // set while the game draws a picture
-
-// ---- setting up -----------------------------------------------------------
 
 bool MakePool(Device* device, MemoryPool& pool, void* memory, size_t size, int flags) {
     MemoryPoolBuilder b;
@@ -189,8 +182,6 @@ const char* SetUp(Device* device) {
     return nullptr;
 }
 
-// ---- one picture ----------------------------------------------------------
-
 void DrawPicture(CommandBuffer* commands) {
     Graphics* const graphics = TheGraphics();
     if (!graphics || !graphics->device() || !graphics->display() || g_Stage == Stage::Broken) return;
@@ -224,7 +215,7 @@ void DrawPicture(CommandBuffer* commands) {
     g_Turn = (g_Turn + 1) % kTurns;
     g_Used = 0;
     g_Commands = commands;
-    for (unsigned i = 0; i < g_FrameCount; ++i) g_Frame[i](size);
+    for (unsigned i = 0; i < __atomic_load_n(&g_FrameCount, __ATOMIC_ACQUIRE); ++i) g_Frame[i](size);
     g_Commands = nullptr;
 
     CommandBufferSetTexturePool(commands, graphics->textures());
@@ -264,7 +255,14 @@ void OnReady(ReadyFunction f) {
     g_Ready[g_ReadyCount] = f;
     __atomic_store_n(&g_ReadyCount, g_ReadyCount + 1, __ATOMIC_RELEASE);       // the drawing thread may be looking
 }
-void OnFrame(FrameFunction f) { if (g_FrameCount < kMaxFunctions) g_Frame[g_FrameCount++] = f; else Log("OnFrame: no room"); }
+void OnFrame(FrameFunction f) {
+    if (g_FrameCount >= kMaxFunctions) {
+        Log("OnFrame: no room");
+        return;
+    }
+    g_Frame[g_FrameCount] = f;
+    __atomic_store_n(&g_FrameCount, g_FrameCount + 1, __ATOMIC_RELEASE);
+}
 
 void Draw(const Vertex* vertices, unsigned count) {
     if (!g_Commands) return;

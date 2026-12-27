@@ -80,8 +80,10 @@ static void Build(const Bytes& file) {
 static void FontFiles() {
     uint8_t out[64] = {};
     const Bytes repeats = {'Y', 'a', 'z', '0', 0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0xe0, 'a', 'b', 'c', 0x40, 0x02};       // abc, then 6 bytes from 3 back
-    Check(impl::Yaz0(repeats.data(), static_cast<uint32_t>(repeats.size()), out, sizeof(out)) == 9 && !memcmp(out, "abcabcabc", 9), "Yaz0 repeats what was there");
-    Check(!impl::Yaz0(repeats.data(), static_cast<uint32_t>(repeats.size()), out, 8) && !impl::Yaz0(repeats.data(), 20, out, sizeof(out)), "too little room, or cut off: nothing");
+    Check(impl::Yaz0(repeats.data(), static_cast<uint32_t>(repeats.size()), out, sizeof(out)) == 9 && !memcmp(out, "abcabcabc", 9),
+          "Yaz0 repeats what was there");
+    Check(!impl::Yaz0(repeats.data(), static_cast<uint32_t>(repeats.size()), out, 8) &&
+          !impl::Yaz0(repeats.data(), 20, out, sizeof(out)), "too little room, or cut off: nothing");
     const Bytes good = Pack(MakeArchive(MakeFont()));
     Build(good);
     const Glyph& a = g_Fonts.body.g[static_cast<unsigned>('A')];
@@ -117,7 +119,8 @@ static void Words() {
     Build({});                                             // letters are 23 wide at size 38
     c.Begin(&g_Fonts);
     const auto lines = [](const char* s, float width) { return static_cast<int>(c.Wrapped(g_Fonts.body, 0, 0, 38, width, 1, s, {}) + 0.5f); };
-    Check(lines("", 100) == 0 && lines("abc", 100) == 1 && lines("abc def", 100) == 2 && lines("abc\ndef", 1000) == 2, "words wrap at the edge and at a new line");
+    Check(lines("", 100) == 0 && lines("abc", 100) == 1 && lines("abc def", 100) == 2 &&
+          lines("abc\ndef", 1000) == 2, "words wrap at the edge and at a new line");
     Check(lines("abcdefgh", 100) == 2 && lines("abc", 1) == 3, "a word that is too long is cut, one letter goes in every line at least");
 }
 

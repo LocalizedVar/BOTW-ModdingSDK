@@ -102,7 +102,8 @@ static void Files() {
     constexpr const char* kPath = "sd:/settings.txt";
     Check(!base::WriteWhole(kPath, "early", 5), "nothing is written before the card is there");
     base::g_State = 2;
-    Check(base::WriteWhole(kPath, "old", 3) && Reads(kPath, "old") && base::WriteWhole(kPath, "newer", 5) && Reads(kPath, "newer") && g_Card.size() == 1, "a file is made and replaced");
+    Check(base::WriteWhole(kPath, "old", 3) && Reads(kPath, "old") &&
+          base::WriteWhole(kPath, "newer", 5) && Reads(kPath, "newer") && g_Card.size() == 1, "a file is made and replaced");
     Check(base::WriteWhole(kPath, "", 0) && Reads(kPath, ""), "an empty one, too");
     bool whole = true;
     unsigned stops = 0;
@@ -150,7 +151,8 @@ static void Controller() {
     HideAll(1);
     Press(Mask(Button::X), 1);
     const nn::hid::State all = Poll(), after = Poll();
-    Check(all.buttons == Mask(Button::X) && !all.leftX && !all.rightX && after.buttons == g_State.buttons && after.rightX == -32767, "all is hidden, one is pressed for it");
+    Check(all.buttons == Mask(Button::X) && !all.leftX && !all.rightX && after.buttons == g_State.buttons && after.rightX == -32767,
+          "all is hidden, one is pressed for it");
     Press(Mask(Button::X), 100);
     StopPressing();
     Check(Poll().buttons == g_State.buttons, "pressing can be stopped");
@@ -160,7 +162,8 @@ static void Controller() {
     Check(x == 1 && y == 0 && rx == -1 && ry > 0.49f && ry < 0.51f, "both sticks");
     Pretend(Mask(Button::Y), {0, 0.5f, 1, -1});
     const nn::hid::State p = Poll();
-    Check(p.buttons == (g_State.buttons | Mask(Button::Y)) && p.leftX == 0 && p.leftY == 16383 && p.rightX == 32767 && p.rightY == -32767, "a script moves both sticks");
+    Check(p.buttons == (g_State.buttons | Mask(Button::Y)) && p.leftX == 0 && p.leftY == 16383 && p.rightX == 32767 && p.rightY == -32767,
+          "a script moves both sticks");
     Pretend(0, {});
 }
 
@@ -172,7 +175,8 @@ static void Hooks() {
     g_Redirected = 0;
     const bool first = hook.Set(0x1000, OnA);
     const auto original = hook.original;
-    Check(first && hook.Set(0x1000, OnA) && !hook.Set(0x1000, OnB) && g_Redirected == 1 && hook.original == original, "a hook is set once; another function is turned down");
+    Check(first && hook.Set(0x1000, OnA) && !hook.Set(0x1000, OnB) && g_Redirected == 1 && hook.original == original,
+          "a hook is set once; another function is turned down");
     static base::Hook<void()> none;
     Check(!none.Set(game::kAbsent, OnA) && !none.original, "no hook where the version has no such function");
 }
@@ -183,7 +187,8 @@ static void Texture() {
     Check(!ChangeTexture(0, 0, 4, 4, one) && SetTexture(pixels), "no part is changed before there is a texture");
     const unsigned w = kTextureWidth, h = kTextureHeight;
     Check(ChangeTexture(0, 0, 4, 4, one) && ChangeTexture(w - 4, h - 4, 4, 4, one), "the corners are inside");
-    Check(!ChangeTexture(w - 3, 0, 4, 4, one) && !ChangeTexture(0, h - 3, 4, 4, one) && !ChangeTexture(0u - 1, 0, 2, 2, one) && !ChangeTexture(0, 0u - 1, 2, 2, one) &&
+    Check(!ChangeTexture(w - 3, 0, 4, 4, one) && !ChangeTexture(0, h - 3, 4, 4, one) &&
+          !ChangeTexture(0u - 1, 0, 2, 2, one) && !ChangeTexture(0, 0u - 1, 2, 2, one) &&
           !ChangeTexture(2, 0, 0u - 1, 1, one), "what is outside is turned down, negative numbers, too");
 }
 

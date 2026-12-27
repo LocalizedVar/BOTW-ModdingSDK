@@ -1,6 +1,5 @@
 #pragma once
-// Where things are inside the game's objects. A Number where versions differ (1.9.0, 1.8.2 and 1.8.1, 1.6.0, 1.0.0), else the same in all of them.
-// kAbsent: not there, or nobody has looked for it in that version.
+// Where things are inside the game's objects. A Number (number.hpp) where versions differ, else the same in all of them.
 #include "number.hpp"
 
 namespace game {
@@ -37,7 +36,8 @@ inline constexpr uint8_t kRootTaskLoaded = 4;              // all is loaded that
 
 // The flags of a save, in the versions without functions for one by name
 inline constexpr uint32_t GdtManager_sets = 0xbd8;
-inline constexpr Number GdtManager_how{kAbsent, kAbsent, 0xbe8, kAbsent};
+inline constexpr Number GdtManager_how{kAbsent, kAbsent, 0xbe8, kAbsent};      // 3 bytes, yes or no: checks permissions, writes to both sets, writes once only
+inline constexpr uint32_t GdtManager_busy = 0x32;          // counted from GdtManager_how: one byte; bit 2: flags can't be written now
 
 // A second Link (link_twin.cpp)
 inline constexpr uint32_t Actor_model = 0x4e0;
@@ -73,20 +73,27 @@ inline constexpr uint32_t TreasureBox_body = 0xd0, ChestBody_open = 0x44;       
 inline constexpr uint32_t Actor_asCtrl = 0x5d8;            // plays the animations of a thing; null if it has none
 inline constexpr uint32_t Actor_mapObject = 0x7c8, MapObject_flag = 0x48;         // null if it isn't from the map; the handle of its flag, -1 none
 
-// Actors, enemies and fights (24 Dec 2026, read in the game's code and tried in the game, 1.9.0)
-inline constexpr Number ActorSystem_list{0x108, 0x108, kAbsent, kAbsent}, ActorSystem_nodeAt{0x11c, 0x11c, kAbsent, kAbsent};   // a sead list of all that are awake; where in an actor its node is
+// Actors, enemies and fights
+inline constexpr uint32_t ActorSystem_list = 0x108, ActorSystem_nodeAt = 0x11c;   // a sead list of all that are awake; where in an actor its node is
 inline constexpr uint32_t Weapon_power = 0xf98;            // act::WeaponModifierInfo: u32 which (bit 0: attack), u32 how much
 inline constexpr uint32_t Ai_actor = 0x8;                  // of any AI
 inline constexpr uint32_t ASList_targets = 0xb8, ASList_target = 0xc0;            // a count and an array
-inline constexpr Number ASTarget_slots{0x20, 0x20, kAbsent, kAbsent}, ASTarget_slot{0x28, 0x28, kAbsent, kAbsent};              // likewise
-// ui::PauseMenuDataMgr: a sead list of what Link has. A PouchItem has, among others, one byte each for equipped (0x24) and "in the inventory" (0x25), and its name
+inline constexpr uint32_t ASTarget_slots = 0x20, ASTarget_slot = 0x28;            // likewise
+inline constexpr uint32_t ASSlot_name = 0x0, ASSlot_plays = 0x18;                 // where the animation's name is, a SafeString 8 further on; null: none plays
+inline constexpr uint32_t BaseProc_flags = 0x78, Actor_isLeaving = 0x687;         // bit 0: to be deleted; one byte
+inline constexpr Number Player_spin{0xcf5, 0xcf5, 0xcf5, 0xbe5};                   // one byte; bit 7: a spin attack
+// act::InfoData, the table of all actors: how many, their names' CRC-32 in order, the file, and where in it each one's values are
+inline constexpr uint32_t InfoData_count = 0x78, InfoData_hashes = 0x48, InfoData_file = 0x50, InfoData_places = 0x58;
+// ui::PauseMenuDataMgr: a sead list of what Link has. PouchItem_there: one byte, whether it is in the inventory
 inline constexpr uint32_t Pouch_lock = 0x28, Pouch_list = 0x68, Pouch_nodeAt = 0x7c, PouchItem_there = 0x25, PouchItem_name = 0x30;
 inline constexpr uint32_t CriticalSection_mutex = 0x20;    // sead::CriticalSection: its nn::os::MutexType
 inline constexpr Number Player_flurryAsked{0x1278, 0x1278, 0x1278, 0x1168};    // one byte
-inline constexpr uint32_t Params_objects = 0xa8, ParamObjects_count = 0x2b0, ParamObjects_list = 0x2b8, ParamAttack = 8, ParamAttack_power = 0x50, ParamWeapon = 9, ParamWeapon_linkScale = 0x50;
-inline constexpr uint32_t Actor_setMtxSlot = 0x2a8, Actor_getLife = 0x2b8, Actor_getMaxLife = 0xf0, Actor_kill = 0x1b0;         // places in the table of functions
+inline constexpr uint32_t Params_objects = 0xa8, ParamObjects_count = 0x2b0, ParamObjects_list = 0x2b8;
+inline constexpr uint32_t ParamAttack = 8, ParamAttack_power = 0x50, ParamWeapon = 9, ParamWeapon_linkScale = 0x50;
+// places in the table of functions
+inline constexpr uint32_t Actor_setMtxSlot = 0x2a8, Actor_getLife = 0x2b8, Actor_getMaxLife = 0xf0, Actor_kill = 0x1b0;
 inline constexpr Number Actor_getDamageMgr{0x3f8, 0x3f8, 0x3f8, 0x3f0};
 inline constexpr Number Player_isAttackActive{0x460, 0x460, 0x460, 0x448}, Player_isGuard{0x530, 0x530, 0x530, 0x518};
-inline constexpr Number DamageMgr_addDamage{0x178, 0x178, kAbsent, kAbsent};
+inline constexpr uint32_t DamageMgr_addDamage = 0x178;
 
 }  // namespace game

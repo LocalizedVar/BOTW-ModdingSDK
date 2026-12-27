@@ -109,7 +109,10 @@ void HoldStart(bool (*wait)()) {
     g_RootTask.Set(game::RootTask_calc, OnRootTask);
 }
 
-void OnFrame(void (*f)()) { if (g_Count < kMost) g_Functions[g_Count++] = f; else base::Log("botw::OnFrame: no room"); }
+void OnFrame(void (*f)()) {
+    if (g_Count < kMost) g_Functions[g_Count++] = f;
+    else base::Log("botw::OnFrame: no room");
+}
 
 bool Link(Matrix& out) {
     if (!LinkSeen() || !Sane(g_LinkAt)) return false;
@@ -121,6 +124,7 @@ uintptr_t LinkActor() { return LinkSeen() && Sane(g_LinkAt) ? g_Link : 0; }
 
 bool MoveLink(const Matrix& to) {
     if (!LinkSeen()) return false;
+    // What the two are for isn't known. Only tried with true.
     base::Call<void(uintptr_t, const Matrix*, bool, bool)>(game::Player_setMtx)(g_Link, &to, true, true);
     return true;
 }

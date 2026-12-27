@@ -7,6 +7,7 @@
 namespace base {
 namespace {
 
+// A hook makes the function's first instruction a branch to ours. The one it replaces runs in a stub, followed by a branch back: that is `original`.
 constexpr unsigned kStubs = 128;               // one page: 32 bytes each
 unsigned g_Used = 0, g_Failed = 0, g_Watched = 0;
 
@@ -68,7 +69,8 @@ bool Redirect(uint32_t offset, void* to, void*& original) {
         const uintptr_t stub = reinterpret_cast<uintptr_t>(g_Stubs[g_Used]);
         uint32_t words[arm64::kStubWords], jump = 0;
         const uint32_t first = *reinterpret_cast<const uint32_t*>(at);
-        if (!arm64::MoveInstruction(words, first, at, stub) || !arm64::Branch(jump, at, reinterpret_cast<uintptr_t>(to))) why = "its first instruction can't be moved";
+        if (!arm64::MoveInstruction(words, first, at, stub) ||
+            !arm64::Branch(jump, at, reinterpret_cast<uintptr_t>(to))) why = "its first instruction can't be moved";
         else if (!WriteProtected(stub, words, sizeof(words))) why = "our code can't be written";
         else {
             ++g_Used;

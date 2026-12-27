@@ -9,9 +9,9 @@ namespace {
 struct Manager {
     uintptr_t at = base::Variable<uintptr_t>(game::var_GdtManager);
     const uint8_t* how = at ? &Field<uint8_t>(at, game::GdtManager_how) : nullptr;
-    bool Checked() const { return how[0]; }
+    bool Checked() const { return how[0]; }                // a flag may forbid reading or writing
     unsigned Sets() const { return how[1] ? 2 : 1; }
-    bool Locked() const { return how[2] || (how[0x32] & 4); }
+    bool Locked() const { return how[2] || (how[game::GdtManager_busy] & 4); }
     uintptr_t Set(unsigned n) const {
         const uintptr_t p = Field<uintptr_t>(at, game::GdtManager_sets + 8 * n);
         return p ? Field<uintptr_t>(p, 0) : 0;
@@ -35,7 +35,8 @@ void SetFlag(const char* name, bool value) {
     const Manager m;
     if (!m.at || m.Locked()) return;
     for (unsigned n = 0; n < m.Sets(); ++n)
-        if (const uintptr_t set = m.Set(n)) base::Call<bool(uintptr_t, bool, const Text*, bool, bool)>(game::TriggerParam_setBool)(set, value, &key, m.Checked(), false);
+        if (const uintptr_t set = m.Set(n))
+            base::Call<bool(uintptr_t, bool, const Text*, bool, bool)>(game::TriggerParam_setBool)(set, value, &key, m.Checked(), false);
 }
 
 }  // namespace botw

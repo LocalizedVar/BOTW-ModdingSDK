@@ -7,7 +7,7 @@ namespace base {
 
 inline uintptr_t g_Main = 0;               // set once at the start, never changed
 
-// Finds `main` by its build id and picks the version's numbers. False if it is none the mod was built for: game::g_Running says which it is.
+// False if it is no version the mod was built for: game::g_Running says which it is.
 bool FindGame();
 
 inline uintptr_t At(uint32_t offset) { return g_Main + offset; }

@@ -44,7 +44,10 @@ void Warp() {
     static bool s_There = false;
     if (botw::Matrix at; !s_There && botw::Link(at)) { s_There = true; base::Log("Link is there: %f %f %f in %s", at.X(), at.Y(), at.Z(), botw::MapName()); }
     if (g_Warp[0] == 0 || g_Warp[0] == g_Done) return;
-    if (botw::MoveLink(botw::Standing(g_Warp[1], g_Warp[2], g_Warp[3], g_Warp[4] * 0.01745329f))) { g_Done = g_Warp[0]; base::Log("remote: Link moved to %f %f %f", g_Warp[1], g_Warp[2], g_Warp[3]); }
+    if (botw::MoveLink(botw::Standing(g_Warp[1], g_Warp[2], g_Warp[3], g_Warp[4] * 0.01745329f))) {
+        g_Done = g_Warp[0];
+        base::Log("remote: Link moved to %f %f %f", g_Warp[1], g_Warp[2], g_Warp[3]);
+    }
 }
 
 }  // namespace

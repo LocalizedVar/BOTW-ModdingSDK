@@ -1,19 +1,8 @@
 #pragma once
-// The menu's glyphs, as one 1024 x 640 RGBA atlas (white, alpha = coverage).
-// The rows from 512 on are free: a mod can put pictures there.
+// The letters of menus, as one texture (white, alpha: how much is covered), made from the player's own Font_US.sbfarc: a mod brings none.
+// Without that file a built-in font stands in. The rows from 512 on are free: a mod can put pictures there.
 //
-// Built at runtime from the player's own game files, content:/Font/
-// Font_US.sbfarc, so the menu uses the real typefaces and button icons and the
-// mod ships none of them:
-//   Normal_00    body text       Special_00   headings (half size)
-//   External_00  button icons    Ancient_00   Sheikah script, decoration
-// If the file can't be read or parsed, the built-in 5x7 font stands in.
-//
-// The .sbfarc is a Yaz0-compressed SARC of BFFNT v4 fonts. Each font's sheets
-// are a BNTX texture, BC4 (one coverage channel), block-linear, stored bottom
-// row first. Every offset read from the file is bounds-checked.
-//
-// No game access here: tests builds the same atlas on a PC.
+// The file: Yaz0 around a SARC of BFFNT 4 fonts, each a BNTX texture in BC4. No game is needed here.
 #include <cstdint>
 #include "font5x7.hpp"
 #include "text_util.hpp"
@@ -47,8 +36,6 @@ struct Fonts {
 };
 
 namespace impl {
-
-// ---- containers -----------------------------------------------------------
 
 struct View {
     const uint8_t* p; uint32_t n;
@@ -108,8 +95,6 @@ inline View SarcFile(const View& s, const char* name) {
     }
     return {s.p, 0};
 }
-
-// ---- fonts ----------------------------------------------------------------
 
 struct FontFile {
     View f;
@@ -247,8 +232,6 @@ inline bool LoadFont(const View& file, uint8_t* atlas, Font& out, uint32_t first
     return out.ok;
 }
 
-// ---- shapes and the fallback ----------------------------------------------
-
 inline float Clamp01(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 inline float Abs(float v) { return v < 0 ? -v : v; }
 inline float Sqrt(float v) {
@@ -306,6 +289,8 @@ inline void BuildAtlas(Fonts& f, uint8_t* atlas, const uint8_t* sbfarc, uint32_t
     Shapes(atlas);
     const uint32_t n = size ? Yaz0(sbfarc, size, scratch, scratchCap) : 0;
     const View sarc{scratch, n};
+    // Rows 0 to 163 the text, 164 to 391 the headings (at half their size, or they wouldn't fit), 392 to 443 the buttons,
+    // 444 to 475 the Sheikah script and, right of it, the shapes.
     f.fromGame = n && LoadFont(SarcFile(sarc, "Normal_00.bffnt"), atlas, f.body, 0x20, 0x7e, 0, 0, 1024, 164, 1);
     if (!f.fromGame) {
         f.body = Font{};

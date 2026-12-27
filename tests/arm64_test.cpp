@@ -93,7 +93,10 @@ int main() {
     }
     for (uint32_t i : {0xD10103FFu, 0xA9BE7BFDu, 0xF9400008u, 0x39484808u, 0xD503201Fu, 0xD65F03C0u}) { Check("plain", i, Cpu{}); ++n; }
     uint32_t out;
-    if (Branch(out, 0, 1ull << 27) || !Branch(out, 0, (1ull << 27) - 4) || Branch(out, 1ull << 28, 0) || !Branch(out, 1ull << 27, 0)) { printf("FAIL range\n"); ++g_Fails; }
+    if (Branch(out, 0, 1ull << 27) || !Branch(out, 0, (1ull << 27) - 4) || Branch(out, 1ull << 28, 0) || !Branch(out, 1ull << 27, 0)) {
+        printf("FAIL range\n");
+        ++g_Fails;
+    }
     printf("arm64_test: %s (%d failed, %u instructions moved)\n", g_Fails ? "FAILED" : "ok", g_Fails, n);
     return g_Fails != 0;
 }

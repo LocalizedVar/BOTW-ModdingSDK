@@ -6,11 +6,8 @@
 //   ...
 //   ClimbHook.Set(game::Player_canStartClimb, OnClimb);
 //
-// Only the first instruction of the function changes: it becomes a branch to ours.
-// The one it replaces runs in a stub of our own, followed by a branch back, so
-// `original` works, too, and a function may be as short as one instruction.
-// Set hooks before the game runs; from then on nothing here changes, so any
-// number of threads may go through one.
+// Set them in ModMain(), before the game runs. Only the first instruction of the function is replaced, so it may be as short as that.
+// There is room for 128 hooks and for 160 places (WatchPlace).
 #include <cstdint>
 #include "game/number.hpp"
 
@@ -55,9 +52,7 @@ bool ReplaceImport(uint32_t slot, R (*ours)(A...)) { return detail::ReplaceSlot(
 //   ...
 //   base::WatchPlace(game::place_goodsCounted, OnCount);
 //
-// Ours runs before that instruction, sees every register and may change it (sp stays);
-// then the instruction runs and the function goes on. It may stand anywhere, but nothing
-// may jump over the first half of a pair the handler relies on. One handler can serve many places: r.which.
+// Ours runs before that instruction, and may change every register but sp. One handler can serve many places: r.which.
 struct Registers {
     struct Vector { uint64_t low, high; } v[32];
     uint64_t low[16];                          // x0 to x15

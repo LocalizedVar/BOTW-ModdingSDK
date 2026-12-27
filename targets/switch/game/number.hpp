@@ -1,9 +1,10 @@
 #pragma once
-// A number that differs between versions of the game: an address, or a place in an object. One value per column.
+// A number that differs between versions of the game: an address, or a place in an object. One value per column: 1.9.0, 1.8.2 and 1.8.1, 1.6.0, 1.0.0.
 #include <cstdint>
 
 namespace game {
 
+// That version has no such function (its compiler built it into the callers), or nobody has looked for it. Ask Has() first.
 inline constexpr uint32_t kAbsent = 0xffffffff;
 inline constexpr bool Has(uint32_t number) { return number != kAbsent; }
 

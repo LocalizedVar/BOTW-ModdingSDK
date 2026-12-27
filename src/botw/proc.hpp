@@ -46,6 +46,9 @@ struct ProcLink {                                          // act::BaseProcLink
     }
 };
 
-inline void DeleteLater(uintptr_t actor) { base::Call<bool(uintptr_t, int)>(game::BaseProc_deleteLater)(actor, 2); }
+inline void DeleteLater(uintptr_t actor) {
+    constexpr int kReleased = 2;                           // the reason: whoever had it made doesn't need it any more
+    base::Call<bool(uintptr_t, int)>(game::BaseProc_deleteLater)(actor, kReleased);
+}
 
 }  // namespace botw

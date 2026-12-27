@@ -1,8 +1,5 @@
 #pragma once
-// A second Link in the world: for another player, or a ghost. He wears and holds what he is told, and stands as he is told.
-//
-// He is the game's own Link of the inventory screen (the actor PauseMenuPlayer), taken into the world. He has no body that anything could
-// touch: enemies don't see him, and he can't be hit.
+// A second Link in the world: for another player, or a ghost. Enemies don't see him, and nothing can touch or hit him. How he is made: README.
 #include <cstdint>
 #include "pose.hpp"
 #include "puppet.hpp"

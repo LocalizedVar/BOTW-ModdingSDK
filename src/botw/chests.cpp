@@ -68,7 +68,7 @@ void OnUsed(uintptr_t actor, bool used) {
     UsedHook.original(actor, used);
     if (used && IsChest(actor)) AddOurs(Field<uint32_t>(actor, game::Actor_hash));
 }
-// Without that function (1.6.0) only the flag's handle is known, and not whose it is: Tell() finds the chest it belongs to.
+// Without that function (1.6.0): every flag of the map, by its handle.
 base::Hook<bool(uintptr_t, bool, int32_t)> FlagHook;
 bool OnFlag(uintptr_t manager, bool value, int32_t handle) {
     if (value) AddOurs(static_cast<uint32_t>(handle) + 1);
@@ -118,7 +118,8 @@ void OnEnter(uintptr_t ai, void* params) {
 base::Hook<void(uintptr_t)> CalcHook;
 void OnCalc(uintptr_t ai) {
     uint8_t& touched = Field<uint8_t>(ai, game::TreasureBox_touched);
-    if (const uintptr_t actor = Field<uintptr_t>(ai, game::TreasureBox_actor); touched && g_May && g_Allowed != ai && Field<uint32_t>(actor, game::Actor_hash)) {
+    const uintptr_t actor = Field<uintptr_t>(ai, game::TreasureBox_actor);
+    if (touched && g_May && g_Allowed != ai && Field<uint32_t>(actor, game::Actor_hash)) {
         const May may = g_May(NameOf(actor).s);
         if (may == May::Wait) return;
         if (may == May::No) { touched = 0; ChangeToOpened(ai); return; }

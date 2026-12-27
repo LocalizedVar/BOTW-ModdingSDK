@@ -1,8 +1,5 @@
 #pragma once
 // How a Link stands, in numbers small enough to send many times a second. No game is needed here: it runs on a PC, too.
-//
-// His skeleton has 121 bones. Measured in 1.9.0: 73 of them turn (fingers included), 18 also shift, the rest is still or is the face,
-// which every Link moves by himself. A turn is a quaternion: the three smaller numbers with 10 bits each, and which one is missing.
 #include <cstddef>
 #include <cstdint>
 #ifdef _MSC_VER
@@ -14,6 +11,7 @@ namespace botw {
 struct Turn { float x, y, z, w; };
 struct Shift { float x, y, z; };                           // metres
 
+// The bones that turn, and those that shift, too. The others are still or are the face, which every Link moves by himself.
 inline constexpr uint8_t kTurning[] = {
     1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31,
     33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53,
@@ -39,6 +37,7 @@ inline float Root(float v) { return __builtin_sqrtf(v); }     // one instruction
 #endif
 inline float Clamp(float v, float most) { return v > most ? most : v < -most ? -most : v == v ? v : 0; }
 
+// The three smaller numbers with 10 bits each, and which one is missing.
 inline uint32_t Pack(const Turn& t) {
     const float v[4] = {t.x, t.y, t.z, t.w};
     int big = 0;
@@ -65,7 +64,11 @@ inline Turn UnpackTurn(uint32_t bits) {
 inline void Pack(const Pose& p, uint8_t (&to)[kPoseBytes]) {
     size_t n = 0;
     const auto u32 = [&](uint32_t v) { for (int i = 0; i < 4; ++i) to[n++] = static_cast<uint8_t>(v >> 8 * i); };
-    const auto metres = [&](float v) { const int k = static_cast<int>(Clamp(v, 8.0f) * 4000); to[n++] = static_cast<uint8_t>(k); to[n++] = static_cast<uint8_t>(k >> 8); };
+    const auto metres = [&](float v) {
+        const int k = static_cast<int>(Clamp(v, 8.0f) * 4000);
+        to[n++] = static_cast<uint8_t>(k);
+        to[n++] = static_cast<uint8_t>(k >> 8);
+    };
     to[n++] = p.inHand;
     u32(Pack(p.body));
     for (const Turn& t : p.turn) u32(Pack(t));
@@ -108,7 +111,8 @@ inline void ToMatrix(const Turn& t, float (&m)[3][4]) {
     m[2][0] = 2 * (x * z - y * w); m[2][1] = 2 * (y * z + x * w); m[2][2] = 1 - 2 * (x * x + y * y);
 }
 inline Turn FromMatrix(const float (&m)[3][4]) {
-    const float x = 1 + m[0][0] - m[1][1] - m[2][2], y = 1 - m[0][0] + m[1][1] - m[2][2], z = 1 - m[0][0] - m[1][1] + m[2][2], w = 1 + m[0][0] + m[1][1] + m[2][2];
+    const float x = 1 + m[0][0] - m[1][1] - m[2][2], y = 1 - m[0][0] + m[1][1] - m[2][2],
+                z = 1 - m[0][0] - m[1][1] + m[2][2], w = 1 + m[0][0] + m[1][1] + m[2][2];
     const float a = m[2][1] - m[1][2], b = m[0][2] - m[2][0], c = m[1][0] - m[0][1];
     const float d = m[1][0] + m[0][1], e = m[0][2] + m[2][0], f = m[2][1] + m[1][2];
     Turn t;

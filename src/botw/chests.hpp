@@ -1,6 +1,5 @@
 #pragma once
-// Treasure chests: hearing when Link opens one, and opening one from afar, whether it is near or in a part of the world that isn't loaded.
-//
+// Treasure chests: hearing when Link opens one, and opening one from afar.
 // A chest is named by the flag its save file has for it: "MainField_TBox_Field_Stone_3063385243" (kind of map, actor, number on the map).
 #include <cstdint>
 
@@ -12,7 +11,8 @@ void StartChests(void (*opened)(const char* chest, const char* item));     // in
 enum class May : uint32_t {
     Wait,                                                  // the chest and Link stand still meanwhile
     Yes,
-    No,                                                    // it opens, but he gets nothing. The save isn't told: OpenChest() does that, or it is closed the next time
+    // It opens, but he gets nothing. The save isn't told: OpenChest() does that, or it is closed the next time.
+    No,
 };
 void AskBeforeChests(May (*may)(const char* chest));
 

@@ -24,7 +24,7 @@ static_assert(offsetof(StartsAt, data) == 0x14);
 }  // namespace
 
 bool Puppet::Make(const char* actor, const Matrix& at) {
-    if (m_Asked || m_Link.Actor()) return false;           // one that is being deleted counts, too: wait until it is gone
+    if (m_Asked || m_Link.Actor()) return false;           // one that is asleep counts, too; one the game has begun to delete doesn't
     m_Link.Reset();
     const uintptr_t creator = base::Variable<uintptr_t>(game::var_ActorCreator), heaps = base::Variable<uintptr_t>(game::var_ActorHeaps);
     if (!creator || !heaps) return false;
@@ -32,8 +32,10 @@ bool Puppet::Make(const char* actor, const Matrix& at) {
     m_Handle = {};
     m_Unwanted = false;
     m_Playing = nullptr;
+    constexpr void* kNotFromTheMap = nullptr;
+    constexpr int kLane = 1;                               // which of the game's queues for loading makes it
     m_Asked = base::Call<bool(uintptr_t, const char*, uintptr_t, ProcHandle*, void*, void*, int)>(game::ActorCreator_requestCreateActor)(
-        creator, actor, Field<uintptr_t>(heaps, game::ActorHeaps_heap), &m_Handle, &params, nullptr, 1);
+        creator, actor, Field<uintptr_t>(heaps, game::ActorHeaps_heap), &m_Handle, &params, kNotFromTheMap, kLane);
     if (!m_Asked) base::Log("puppet %s: the game refuses to make it", actor);
     return m_Asked;
 }
@@ -65,7 +67,10 @@ bool Puppet::OnItsWay() const { return m_Asked || (m_Link.Actor() && !Actor()); 
 bool Puppet::Here() const { return Actor() != 0; }
 
 void Puppet::Move(const Matrix& to) {
-    if (const uintptr_t a = Actor()) base::Call<void(uintptr_t, const Matrix*, bool, bool)>(game::Actor_setMtx)(a, &to, true, true);
+    const uintptr_t a = Actor();
+    if (!a) return;
+    // What the two are for isn't known. Only tried with true.
+    base::Call<void(uintptr_t, const Matrix*, bool, bool)>(game::Actor_setMtx)(a, &to, true, true);
 }
 
 void Puppet::Play(const char* animation) {
@@ -73,7 +78,8 @@ void Puppet::Play(const char* animation) {
     const uintptr_t a = Actor(), list = a ? Field<uintptr_t>(a, game::Actor_asList) : 0;
     if (!list) return;
     const Text name(animation);
-    base::Call<void(uintptr_t, const Text*, float)>(game::ASList_setASByName)(list, &name, -1.0f);
+    constexpr float kUsualBlend = -1;                      // no time of our own for going from one animation to the next
+    base::Call<void(uintptr_t, const Text*, float)>(game::ASList_setASByName)(list, &name, kUsualBlend);
     m_Playing = animation;
 }
 

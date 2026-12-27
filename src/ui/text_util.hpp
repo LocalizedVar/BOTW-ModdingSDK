@@ -1,6 +1,5 @@
 #pragma once
-// Small string and hash helpers shared by the settings, presets, save and menu
-// code. No libc formatting: everything here also runs inside the game module.
+// Small helpers for texts and numbers. There is no C library in a mod.
 #include <cstdint>
 
 namespace ui {

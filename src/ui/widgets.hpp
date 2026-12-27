@@ -23,7 +23,7 @@ public:
     void Note(const char* t, bool warn = false) { m_Note.Clear().Add(t); m_NoteWarn = warn; m_NoteLeft = 150; }
 
 protected:
-    static constexpr int kVisible = 9;
+    static constexpr int kVisible = 9;                     // rows; the sizes below are for a picture of 1280 x 720, see draw.hpp
     static constexpr float kRowH = 46, kTop = 216;
     static constexpr unsigned kMaxTabs = 10;
 

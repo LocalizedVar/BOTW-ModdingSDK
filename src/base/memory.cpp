@@ -1,4 +1,4 @@
-// The four functions the compiler calls on its own. Written here so that no C library is linked.
+// Functions the compiler calls on its own. Written here so that no C library is linked.
 #include <cstddef>
 #include <cstdint>
 

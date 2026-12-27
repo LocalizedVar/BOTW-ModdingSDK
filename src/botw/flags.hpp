@@ -4,6 +4,7 @@
 namespace botw {
 
 bool GetFlag(const char* name);                            // false, too, if there is no such flag
-void SetFlag(const char* name, bool value);                // reads as set only a few frames later
+// Reads as set only a few frames later. While the game has them locked nothing is set, and nobody is told.
+void SetFlag(const char* name, bool value);
 
 }  // namespace botw

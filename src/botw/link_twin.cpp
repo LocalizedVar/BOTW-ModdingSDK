@@ -14,8 +14,12 @@ uintptr_t SkeletonOf(uintptr_t actor) {
     const uintptr_t first = units ? Field<uintptr_t>(units, 0) : 0, unit = first ? Field<uintptr_t>(first, 0) : 0;
     return unit && Method<int(uintptr_t)>(unit, game::ModelUnit_getBoneCount)(unit) == kLinkBones ? unit : 0;
 }
-void GetBone(uintptr_t unit, int bone, Matrix& m, Factors& f) { Method<void(uintptr_t, Matrix*, Factors*, int)>(unit, game::ModelUnit_getBone)(unit, &m, &f, bone); }
-void SetBone(uintptr_t unit, int bone, const Matrix& m, const Factors& f) { Method<void(uintptr_t, const Matrix*, const Factors*, int)>(unit, game::ModelUnit_setBone)(unit, &m, &f, bone); }
+void GetBone(uintptr_t unit, int bone, Matrix& m, Factors& f) {
+    Method<void(uintptr_t, Matrix*, Factors*, int)>(unit, game::ModelUnit_getBone)(unit, &m, &f, bone);
+}
+void SetBone(uintptr_t unit, int bone, const Matrix& m, const Factors& f) {
+    Method<void(uintptr_t, const Matrix*, const Factors*, int)>(unit, game::ModelUnit_setBone)(unit, &m, &f, bone);
+}
 
 uintptr_t WeaponsOf(uintptr_t actor) { return Method<uintptr_t(uintptr_t)>(actor, game::Actor_getWeapons)(actor); }
 ProcLink& WeaponLink(uintptr_t slots, int i) { return Field<ProcLink>(slots, game::WeaponSlots_link + game::WeaponSlots_stride * static_cast<unsigned>(i)); }
@@ -24,7 +28,9 @@ uint8_t& PutAway(uintptr_t slots, int i) { return Field<uint8_t>(slots, game::We
 
 ProcLink& ClothLink(uintptr_t clothes, int i) { return Field<ProcLink>(clothes, game::PlayerArmors_links + sizeof(ProcLink) * static_cast<unsigned>(i)); }
 
-ProcHandle& ClothHandle(uintptr_t clothes, int i) { return Field<ProcHandle>(clothes, game::PlayerArmors_handles + sizeof(ProcHandle) * static_cast<unsigned>(i)); }
+ProcHandle& ClothHandle(uintptr_t clothes, int i) {
+    return Field<ProcHandle>(clothes, game::PlayerArmors_handles + sizeof(ProcHandle) * static_cast<unsigned>(i));
+}
 
 // Else it may never fade in. The game does it for Link, too.
 void ShowAtOnce(uintptr_t actor) {
@@ -46,10 +52,10 @@ bool Same(const Look& a, const Look& b) {
     return true;
 }
 
-// ---- the real Link ---------------------------------------------------------
-
 bool LinkLook(Look& out) {
-    const uintptr_t link = LinkActor(), clothes = link ? Method<uintptr_t(uintptr_t)>(link, game::Actor_getArmors)(link) : 0, slots = link ? WeaponsOf(link) : 0;
+    const uintptr_t link = LinkActor();
+    const uintptr_t clothes = link ? Method<uintptr_t(uintptr_t)>(link, game::Actor_getArmors)(link) : 0;
+    const uintptr_t slots = link ? WeaponsOf(link) : 0;
     if (!clothes || !slots) return false;
     out = {};
     for (int i = 0; i < Look::kClothes; ++i) {
@@ -70,14 +76,20 @@ bool LinkPose(Pose& out) {
     out.body = pose::FromMatrix(at.m);
     Matrix m;
     Factors f;
-    for (size_t i = 0; i < kTurningCount; ++i) { GetBone(unit, kTurning[i], m, f); out.turn[i] = pose::FromMatrix(m.m); }
-    for (size_t i = 0; i < kShiftingCount; ++i) { GetBone(unit, kShifting[i], m, f); out.shift[i] = {m.X(), m.Y(), m.Z()}; }
+    for (size_t i = 0; i < kTurningCount; ++i) {
+        GetBone(unit, kTurning[i], m, f);
+        out.turn[i] = pose::FromMatrix(m.m);
+    }
+    for (size_t i = 0; i < kShiftingCount; ++i) {
+        GetBone(unit, kShifting[i], m, f);
+        out.shift[i] = {m.X(), m.Y(), m.Z()};
+    }
     out.inHand = 0;
-    for (int i = 0; i < Look::kWeapons; ++i) if (WeaponIn(slots, i) && !PutAway(slots, i)) out.inHand |= static_cast<uint8_t>(1 << i);
+    for (int i = 0; i < Look::kWeapons; ++i) {
+        if (WeaponIn(slots, i) && !PutAway(slots, i)) out.inHand |= static_cast<uint8_t>(1 << i);
+    }
     return true;
 }
-
-// ---- what the game asks him ------------------------------------------------
 
 struct TwinHooks {
     static LinkTwin* Of(uintptr_t actor) {
@@ -94,11 +106,17 @@ struct TwinHooks {
         if (!unit) return;
         Matrix m;
         Factors f;
-        for (size_t i = 0; i < kTurningCount; ++i) { GetBone(unit, kTurning[i], m, f); pose::ToMatrix(t->m_Pose.turn[i], m.m); SetBone(unit, kTurning[i], m, f); }
+        for (size_t i = 0; i < kTurningCount; ++i) {
+            GetBone(unit, kTurning[i], m, f);
+            pose::ToMatrix(t->m_Pose.turn[i], m.m);
+            SetBone(unit, kTurning[i], m, f);
+        }
         for (size_t i = 0; i < kShiftingCount; ++i) {
             GetBone(unit, kShifting[i], m, f);
             const Shift& s = t->m_Pose.shift[i];
-            m.m[0][3] = s.x; m.m[1][3] = s.y; m.m[2][3] = s.z;
+            m.m[0][3] = s.x;
+            m.m[1][3] = s.y;
+            m.m[2][3] = s.z;
             SetBone(unit, kShifting[i], m, f);
         }
     }
@@ -164,17 +182,21 @@ void StartTwins() {
     TwinHooks::WeaponFrame.Set(game::Weapon_calc, TwinHooks::OnWeaponFrame);
 }
 
-// ---- a twin ----------------------------------------------------------------
-
 bool LinkTwin::Make(const Matrix& at) {
     static_assert(sizeof(m_Clothes) == game::PlayerArmors_size);
     // The first PauseMenuPlayer the game sees becomes the one of the inventory: that has to be its own.
     const uintptr_t menu = base::Variable<uintptr_t>(game::var_OnUiActorMgr);
     if (!menu || !Field<uintptr_t>(menu, game::OnUiActorMgr_link)) return false;
-    bool known = false;
-    for (LinkTwin* t : g_Twins) known = known || t == this;
-    for (LinkTwin*& t : g_Twins) if (!known && !t) { t = this; known = true; }
-    if (!known) return false;
+    LinkTwin** place = nullptr;                            // his in g_Twins, or a free one
+    for (LinkTwin*& t : g_Twins) {
+        if (t == this) {
+            place = &t;
+            break;
+        }
+        if (!t && !place) place = &t;
+    }
+    if (!place) return false;
+    *place = this;
     m_At = at;
     m_Posed = false;
     return m_Body.Make("PauseMenuPlayer", at);
@@ -257,6 +279,7 @@ void LinkTwin::Arm(int i) {
     if (!m_Holds[i]) {
         m_Holds[i] = true;
         m_Wait[i] = 10;
+        // What the two are for isn't known. Only tried with false.
         Method<void(uintptr_t, int, uintptr_t, bool, bool)>(m_Actor, game::CombatActor_equipWeapon)(m_Actor, i, m_Weapon[i].Actor(), false, false);
     }
     PutAway(slots, i) = !(m_Posed && m_Pose.inHand >> i & 1);
@@ -286,7 +309,11 @@ void LinkTwin::Undress() {
 }
 
 bool LinkTwin::HasMade(uintptr_t actor) {
-    for (const LinkTwin* t : g_Twins) if (t && actor) for (const Puppet& w : t->m_Weapon) if (w.Actor() == actor) return true;
+    if (!actor) return false;
+    for (const LinkTwin* t : g_Twins) {
+        if (!t) continue;
+        for (const Puppet& w : t->m_Weapon) if (w.Actor() == actor) return true;
+    }
     return false;
 }
 
