@@ -7,7 +7,8 @@
 
 namespace base {
 
-inline constexpr unsigned kMaxThreads = 2;                 // each keeps 128 KB for its stack
+inline constexpr unsigned kMaxThreads = 2;                 // at the same time; each has 128 KB for its stack
+// Once its function returns, another one may be started in its place.
 bool StartThread(void (*run)(void*), void* with, const char* name);
 // In a loop that waits, always at least 1: the game's threads go before a mod's, and with 0 the one it waits for never gets to run.
 void Sleep(unsigned milliseconds);

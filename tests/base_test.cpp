@@ -66,7 +66,12 @@ uint32_t MountSdCardForDebug(const char*) { return 0; }
 static uint32_t g_NoThread = 0;                            // what CreateThread says
 static unsigned g_Started = 0;
 namespace nn::os {
-uint32_t CreateThread(ThreadType*, void (*)(void*), void*, void*, unsigned long, int) { return g_NoThread; }
+static void (*g_Run)(void*);
+static void* g_With;
+static std::string g_Ended;                                // what was done with one that has ended
+uint32_t CreateThread(ThreadType*, void (*run)(void*), void* with, void*, unsigned long, int) { g_Run = run; g_With = with; return g_NoThread; }
+void WaitThread(ThreadType*) { g_Ended += "waited "; }
+void DestroyThread(ThreadType*) { g_Ended += "destroyed "; }
 void StartThread(ThreadType*) { ++g_Started; }
 void SetThreadName(ThreadType*, const char*) {}
 void SleepThread(TimeSpan) {}
@@ -251,6 +256,7 @@ static void Unplugged() {
     Check(Held(Button::A), "from one controller to another");
 }
 
+static int g_Seven = 7;
 static void Threads() {
     const auto start = [] { return base::StartThread([](void*) {}, nullptr, "test"); };
     g_NoThread = 1;
@@ -258,6 +264,12 @@ static void Threads() {
     for (int i = 0; i < 5; ++i) none = none && !start();
     g_NoThread = 0;
     Check(none && start() && start() && !start() && g_Started == 2, "a thread that couldn't start may be tried again; there is room for two");
+    static int s_Ran = 0;
+    nn::os::g_Run(nn::os::g_With);                         // the second one gets to its end
+    Check(base::StartThread([](void* with) { s_Ran = *static_cast<int*>(with); }, &g_Seven, "test") && nn::os::g_Ended == "waited destroyed " && !start(),
+          "one that has ended makes room for another");
+    nn::os::g_Run(nn::os::g_With);
+    Check(s_Ran == 7 && start() && !start(), "which gets what it was given, and makes room again");
 }
 
 static int g_Called = 0;
