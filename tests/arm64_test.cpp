@@ -65,7 +65,9 @@ static void Check(const char* name, uint32_t i, const Cpu& start) {
     Step(a, i, nullptr, &plainA);
     int steps = 0;
     while (b.pc >= kStub && b.pc < kStub + 24 && ++steps < 10) Step(b, stub[(b.pc - kStub) / 4], stub, &plainB);
-    b.x[17] = a.x[17];                                         // free to use
+    if (TakesX17(i)) b.x[17] = a.x[17];                        // free to use, or it wouldn't say so
+    if ((i & 0x3F000000) == 0x18000000 && (i & 31) != 31) b.x[i & 31] = a.x[i & 31];       // what is loaded into it isn't known here
+    if ((i & 0x3F00001F) == 0x1800001F) { b.loadedFrom = a.loadedFrom; b.loadKind = a.loadKind; }         // into nothing: left out
     if (a.pc != b.pc || memcmp(a.x, b.x, sizeof(a.x)) || a.loadedFrom != b.loadedFrom || a.loadKind != b.loadKind || plainA != plainB) {
         printf("FAIL %s %08x: ends at %llx, not %llx\n", name, i, static_cast<unsigned long long>(b.pc), static_cast<unsigned long long>(a.pc));
         ++g_Fails;

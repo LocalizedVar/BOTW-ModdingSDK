@@ -36,9 +36,30 @@ def user_folder(eden):                                     # stops if the copy s
     inside = os.path.normcase(os.path.abspath(user))
     for name in ('nand', 'sdmc', 'load', 'dump'):
         m = re.search(rf'(?m)^{name}_directory=(.*)$', text)
-        if m and not os.path.normcase(os.path.abspath(m[1])).startswith(inside):
+        if m and not is_inside(m[1], inside):
             sys.exit(f'{config}: {name}_directory leads to {m[1]}, not into the copy')
     return user, config
+
+
+def is_inside(path, folder):
+    path, folder = (os.path.normcase(os.path.realpath(p)) for p in (path, folder))
+    return path == folder or path.startswith(folder.rstrip(os.sep) + os.sep)
+
+
+def keep_saves(user):                                      # beside each save: the test changes it. Returns the saves
+    found = os.path.join(user, 'nand', 'user', 'save', '*', '*', f'{GAME_ID:016X}')
+    put_back(user)                                         # a run before was stopped midway: its saves are the good ones
+    for s in glob.glob(found):
+        shutil.rmtree(s + '.half', ignore_errors=True)
+        shutil.copytree(s, s + '.half')
+        os.rename(s + '.half', s + '.before')              # so one that is called like this is whole
+    return glob.glob(found)
+
+
+def put_back(user):
+    for good in glob.glob(os.path.join(user, 'nand', 'user', 'save', '*', '*', f'{GAME_ID:016X}.before')):
+        shutil.rmtree(good[:-len('.before')], ignore_errors=True)
+        os.rename(good, good[:-len('.before')])
 
 
 def choose(config, version):                               # switches off all updates but one
@@ -96,8 +117,7 @@ def picture(pid, path):                                    # of the biggest wind
 def run(eden, game, version):
     user, config = user_folder(eden)
     choose(config, version)
-    saves = glob.glob(os.path.join(user, 'nand', 'user', 'save', '*', '*', f'{GAME_ID:016X}'))
-    if not saves:
+    if not keep_saves(user):                               # the game saves by itself: every run begins with the same
         sys.exit(f'{user} has no save of the game')
     mods = os.path.join(user, 'load', f'{GAME_ID:016X}')
     shutil.rmtree(mods, ignore_errors=True)
@@ -106,9 +126,6 @@ def run(eden, game, version):
     log = os.path.join(user, 'log', 'eden_log.txt')
     if os.path.exists(log):
         os.remove(log)
-    for s in saves:                                        # the game saves by itself: every run begins with the same
-        shutil.rmtree(s + '.before', ignore_errors=True)
-        shutil.copytree(s, s + '.before')
     quiet = subprocess.STARTUPINFO(dwFlags=subprocess.STARTF_USESHOWWINDOW, wShowWindow=4)       # shown, but not in front
     program = subprocess.Popen([os.path.join(eden, 'eden.exe'), '-g', game], cwd=eden, startupinfo=quiet)
     seen, end, text = 0, time.time() + LONGEST, ''
@@ -128,9 +145,7 @@ def run(eden, game, version):
         if program.poll() is None:                         # only ever the one started here
             program.kill()
             program.wait()
-        for s in saves:
-            shutil.rmtree(s)
-            os.rename(s + '.before', s)
+        put_back(user)
     shutil.copy(log, os.path.join(OUT, f'{version}.log'))
     if CRASH in text and version == '1.0.0' and 'drawing is ready' not in text:
         print(f'-- {version}: Eden stopped while starting, once more')

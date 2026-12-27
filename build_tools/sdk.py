@@ -37,6 +37,16 @@ def files_in(folders, ends):
     return [os.path.join(d, f) for folder in folders for d, _, names in sorted(os.walk(folder)) for f in sorted(names) if f.endswith(ends)]
 
 
+def build_id(out, name, sources, include=(), defines=(), target='switch', versions=DEFAULT):
+    """Tells one build from the next, a test build (defines) from a normal one; the same sources always give the same."""
+    seen = hashlib.sha256(repr((name, tuple(versions), tuple(defines))).encode())
+    files = files_in([os.path.join(ROOT, 'src'), *map(os.path.abspath, sources), os.path.join(ROOT, 'targets', target)], ('.cpp', '.hpp', '.S'))
+    files += [f for f in files_in(map(os.path.abspath, include), ('.hpp', '.h', '.inc')) if not f.startswith(out + os.sep) and f not in files]
+    for f in files:
+        seen.update(os.path.basename(f).encode() + open(f, 'rb').read())
+    return seen.hexdigest()[:8]
+
+
 def build(out, name, sources, include=(), defines=(), target='switch', versions=DEFAULT):
     """name: in front of the mod's lines in the log. sources: folders. versions: of the game; in others the mod does nothing. True if all went well."""
     if unknown := set(versions) - set(VERSIONS):
@@ -45,11 +55,8 @@ def build(out, name, sources, include=(), defines=(), target='switch', versions=
     os.makedirs(os.path.join(out, 'obj'), exist_ok=True)
     os.makedirs(os.path.join(out, 'exefs'), exist_ok=True)
     folders = [os.path.join(ROOT, 'src'), *map(os.path.abspath, sources)]
-    # Tells one build from the next, a test build (defines) from a normal one; the same sources always give the same.
-    seen = hashlib.sha256(repr((name, tuple(versions), tuple(defines))).encode())
-    for f in files_in(folders + [os.path.join(ROOT, 'targets', target)], ('.cpp', '.hpp', '.S')):
-        seen.update(os.path.basename(f).encode() + open(f, 'rb').read())
-    names = [f'-DMOD_NAME="{name}"', f'-DMOD_MODULE="{name.lower()}"', f'-DBUILD_ID=0x{seen.hexdigest()[:8]}u',
+    number = build_id(out, name, sources, include, defines, target, versions)
+    names = [f'-DMOD_NAME="{name}"', f'-DMOD_MODULE="{name.lower()}"', f'-DBUILD_ID=0x{number}u',
              f'-DMOD_VERSIONS="{" ".join(versions)}"', *defines]
     paths = [a for p in (os.path.join(ROOT, 'src'), os.path.join(ROOT, 'targets', target), *map(os.path.abspath, include)) for a in ('-I', p)]
 

@@ -15,14 +15,14 @@ and the build. A mod on top of it doesn't have to know where things are in the g
 | `targets/switch` | What is true for the game on the Switch, a column for each version: `game/addresses.hpp`, `game/layout.hpp` (inside the game's objects), `game/version.hpp` (how a version is recognized), `game/number.hpp` (the columns) |
 | `build_tools/sdk.py` | `build()` makes `subsdk9`, `release_name()` and `pack()` make the release |
 | `tests/run.py` | Tests on the PC: `py -3.12 -I tests/run.py`, must end with ALL OK |
-| `tests/game.py` | Tests in the game: `py -3.12 -I tests/game.py <folder of a copy of Eden> <the game> [versions]`, must end with ALL OK. Takes about a minute and a half for each version |
+| `tests/game.py` | Tests in the game: `py -3.12 -I tests/game.py <folder of a copy of Eden> <the game> [versions]`, must end with ALL OK. Takes about two minutes for each version |
 
 ## Versions of the game
 
 One build runs on 1.0.0, 1.6.0, 1.8.1, 1.8.2 and 1.9.0: at the start it finds out by its build id which one is running. Say which ones a mod is made for,
 or it is for 1.9.0 only: `sdk.build(..., versions=sdk.VERSIONS)`. In any other version it writes a line to the log and does nothing.
 
--   `game::Player_calc` and the like are a `game::Number`: it turns into the running version's number, for `Hook.Set`, `base::Call`, `base::Variable`. It isn't known when the mod is
+-   `game::Player_setMtx` and the like are a `game::Number`: it turns into the running version's number, for `Hook.Set`, `base::Call`, `base::Variable`. It isn't known when the mod is
     built, so it can't be the size of an array.
 -   `kAbsent` in a column: that version hasn't got it (in 1.6.0 the compiler built much into its callers), or nobody has looked. Ask `game::Has(number)` before you call one that isn't
     there in all versions. A hook on one sets nothing and returns false.
@@ -56,7 +56,7 @@ stands still, and a star on the map to come back to.
 -   `base::RedirectFiles` gives the game other files than it asks for, saves included.
 -   `botw::LinkTwin` is the game's Link of the inventory (`PauseMenuPlayer`) taken into the world. What that took: he and his clothes carry a flag that lets them move only while the
     menu is open; his clothes start invisible and never fade in unless told to (`ShowAtOnce`); when any one of these actors goes, the game forgets the menu's own Link.
-    Up to 32; eight were tried.
+    Up to 32 at a time; eight were tried.
 -   `pose.hpp` needs no game: a whole pose in 405 bytes, wrong by at most 0.22 degrees and 0.25 mm.
 -   A flag of the game that is set reads as set only a few frames later.
 -   At the beginning of a new game the game itself keeps the clock from getting later than 11 (`TimeMgr_isFree`).

@@ -148,6 +148,11 @@ static void Keys() {
     Check(!strcmp(k.Text(), "a "), "the last row: Space");
     k.Tick(right); k.Tick(a); k.Tick(right);
     Check(!strcmp(k.Text(), "a") && k.Tick(a) == k.kDone, "Delete and Done");
+    k.Open("much too long", 4);
+    const bool cut = !strcmp(k.Text(), "much");
+    k.Open("", 80);
+    for (int i = 0; i < 80; ++i) k.Tick(a);
+    Check(cut && strlen(k.Text()) == 63 && k.TakeSound() == Sfx::Error, "a text that is too long is cut, and a field holds 63 letters at most");
 }
 
 // ---- the page of settings, with a card and a controller that are pretended ----
@@ -156,7 +161,7 @@ static std::string g_File;
 static bool g_CardFull = false;
 static uint64_t g_Buttons = 0;
 namespace base {
-bool FilesReady() { return true; }
+bool GameFilesReady() { return true; }
 bool ReadWhole(const char*, void* to, size_t most, size_t& size) {
     size = g_File.size() < most ? g_File.size() : most;
     memcpy(to, g_File.data(), size);
@@ -218,6 +223,17 @@ static void Settings() {
     Check(are(0, 0, 0) && g_File == "one=0\none_more=2\nlast=0\n", "a full card: it still counts until the game ends");
     press(Mask(Button::B));
     Check(!page.IsOpen(), "B closes it");
+    const auto hold = [&](uint64_t buttons, int frames) { for (g_Buttons = buttons; frames; --frames) page.Tick(c); };
+    press(Mask(Button::A) | Mask(Button::Down));
+    hold(Mask(Button::Down), 12);
+    hold(Mask(Button::Down) | Mask(Button::B), 1);         // closed with Down still held, and opened again
+    page.NextSound();
+    hold(Mask(Button::Down), 1);
+    hold(Mask(Button::Down) | Mask(Button::A), 60);
+    Check(page.IsOpen() && page.NextSound() == Sfx::None, "what is held while it opens doesn't move the cursor");
+    c.Begin(&g_Fonts);
+    page.Tick(c);
+    Check(c.Count() && !c.dropped, "all of it fits into the picture");
 }
 
 int main() {

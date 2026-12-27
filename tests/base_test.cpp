@@ -5,6 +5,7 @@
 #include "base/format.cpp"
 #include "base/pad.cpp"
 #include "base/screen.cpp"
+#include "base/thread.cpp"
 
 // ---- the console ----
 static unsigned g_Redirected = 0;
@@ -43,14 +44,28 @@ uint32_t RenameFile(const char* from, const char* to) {
     return 0;
 }
 uint32_t GetEntryType(DirectoryEntryType*, const char*) { return 1; }
-uint32_t OpenDirectory(DirectoryHandle*, const char*, int) { return 1; }
-uint32_t ReadDirectory(long*, DirectoryEntry*, DirectoryHandle, long) { return 1; }
+static unsigned g_Listed = 0;
+uint32_t OpenDirectory(DirectoryHandle*, const char* path, int) { g_Listed = 0; return strcmp(path, "sd:/") != 0; }
+uint32_t ReadDirectory(long* n, DirectoryEntry* to, DirectoryHandle, long) {
+    *n = g_Listed < g_Card.size();
+    if (*n) strcpy(to->name, std::next(g_Card.begin(), g_Listed++)->first.c_str() + 4);
+    return 0;
+}
 void CloseDirectory(DirectoryHandle) {}
 uint32_t DeleteDirectoryRecursively(const char*) { return 0; }
 static unsigned g_Commits = 0;
 uint32_t CommitSaveData(const char*) { ++g_Commits; return 0; }
 uint32_t MountSdCardForDebug(const char*) { return 0; }
 }  // namespace nn::fs
+
+static uint32_t g_NoThread = 0;                            // what CreateThread says
+static unsigned g_Started = 0;
+namespace nn::os {
+uint32_t CreateThread(ThreadType*, void (*)(void*), void*, void*, unsigned long, int) { return g_NoThread; }
+void StartThread(ThreadType*) { ++g_Started; }
+void SetThreadName(ThreadType*, const char*) {}
+void SleepThread(TimeSpan) {}
+}  // namespace nn::os
 
 static nn::hid::State g_State;
 namespace nn::hid {
@@ -107,19 +122,47 @@ static void Files() {
           base::WriteWhole(kPath, "newer", 5) && Reads(kPath, "newer") && g_Card.size() == 1, "a file is made and replaced");
     Check(base::WriteWhole(kPath, "", 0) && Reads(kPath, ""), "an empty one, too");
     bool whole = true;
-    unsigned stops = 0;
+    size_t stops = 0;
+    const auto one = [&](const char* a, const char* b) { return Reads(kPath, a) || Reads(kPath, b); };
     for (int stop = 0; stop < 12; ++stop) {
-        g_Card.clear();
-        g_StopAfter = -1;
-        base::WriteWhole(kPath, "old", 3);
-        g_StopAfter = stop;
-        if (base::WriteWhole(kPath, "newer", 5)) break;
-        g_StopAfter = -1;
-        ++stops;
-        whole = whole && (Reads(kPath, "old") || Reads(kPath, "newer")) && base::WriteWhole(kPath, "again", 5) && Reads(kPath, "again");
+        for (int second = 0; second < 12; ++second) {      // switched off again while it is written anew
+            g_Card.clear();
+            g_StopAfter = -1;
+            base::WriteWhole(kPath, "old", 3);
+            g_StopAfter = stop;
+            if (base::WriteWhole(kPath, "newer", 5)) break;
+            g_StopAfter = -1;
+            ++stops;
+            whole = whole && one("old", "newer");
+            const bool isNew = Reads(kPath, "newer");
+            g_StopAfter = second;
+            const bool done = base::WriteWhole(kPath, "again", 5);
+            g_StopAfter = -1;
+            whole = whole && one(isNew ? "newer" : "old", "again") && (!done || Reads(kPath, "again")) &&
+                    base::WriteWhole(kPath, "last", 4) && Reads(kPath, "last") && g_Card.size() == 1;
+        }
     }
-    g_StopAfter = -1;
-    Check(whole && stops >= 4, "switched off at any point, the old file or the new one is there, and it can be written again");
+    Check(whole && stops >= 48, "switched off at any point, and once more: the old file or the new one is there, and it can be written again");
+    whole = true;
+    for (int stop = 0; stop < 6; ++stop) {
+        g_Card.clear();
+        g_StopAfter = stop;
+        base::WriteWhole(kPath, "first", 5);
+        g_StopAfter = -1;
+        whole = whole && (Reads(kPath, "first") || !base::ReadWhole(kPath, nullptr, 0, stops));
+    }
+    Check(whole, "the first time there is the whole file, or none");
+    g_Card = {{kPath, "old"}, {std::string(kPath) + ".new", "newer"}, {std::string(kPath) + ".part", "ne"}};
+    Check(base::RemoveFile(kPath) && !base::ReadWhole(kPath, nullptr, 0, stops) && g_Card.empty() && !base::RemoveFile(kPath), "a removed file stays away");
+    g_Card = {{std::string(kPath) + ".new", "newer"}};
+    Check(base::MoveFile(kPath, "sd:/other") && Reads("sd:/other", "newer") && g_Card.size() == 1, "a file a crash has left half renamed can be moved");
+    g_Card = {{kPath, "a"}, {"sd:/other.new", "b"}};
+    Check(!base::MoveFile(kPath, "sd:/other") && Reads(kPath, "a") && Reads("sd:/other", "b") && !base::MoveFile("sd:/none", "sd:/x"),
+          "none is moved over another one, or that isn't there");
+    std::string names;
+    base::ListFiles("sd:/", [](void* to, const char* name) { *static_cast<std::string*>(to) += std::string(name) + " "; }, &names);
+    base::ListFiles("sd:/none", [](void* to, const char*) { static_cast<std::string*>(to)->clear(); }, &names);
+    Check(names == "other settings.txt ", "the files of a folder");
     g_Card.clear();
     base::WriteWhole(kPath, "old", 3);
     g_Full = true;
@@ -168,6 +211,39 @@ static void Controller() {
     Pretend(0, {});
 }
 
+static void Unplugged() {
+    using namespace base::pad;
+    const auto poll = [](auto style, uint32_t id) { decltype(style) s[1]; OnGetStates(s, 1, id); };
+    const auto ask = [&](bool pro, bool handheld) {        // as the game does: each style by itself
+        g_State.attributes = pro;
+        poll(nn::hid::NpadFullKeyState{}, 0);
+        g_State.attributes = 0;
+        poll(nn::hid::NpadJoyDualState{}, 0);
+        g_State.attributes = handheld;
+        poll(nn::hid::NpadHandheldState{}, 0x20);
+    };
+    g_State = {0, Mask(Button::A), 32767, 0, 0, 0, 1, 0};
+    float x, y;
+    ask(true, false);
+    ask(true, false);
+    const bool held = Held(Button::A);
+    ask(false, false);
+    LeftStick(x, y);
+    Check(held && !Held(Button::A) && x == 0, "nothing is held on a controller that is gone; the styles that aren't there don't matter");
+    ask(true, false);
+    ask(false, true);
+    Check(Held(Button::A), "from one controller to another");
+}
+
+static void Threads() {
+    const auto start = [] { return base::StartThread([](void*) {}, nullptr, "test"); };
+    g_NoThread = 1;
+    bool none = true;
+    for (int i = 0; i < 5; ++i) none = none && !start();
+    g_NoThread = 0;
+    Check(none && start() && start() && !start() && g_Started == 2, "a thread that couldn't start may be tried again; there is room for two");
+}
+
 static int g_Called = 0;
 static void OnA() { g_Called = 1; }                       // two that differ: the linker makes one of two that are the same
 static void OnB() { g_Called = 2; }
@@ -197,6 +273,8 @@ int main() {
     Texts();
     Files();
     Controller();
+    Unplugged();
+    Threads();
     Hooks();
     Texture();
     return g_Fails != 0;

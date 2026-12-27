@@ -598,16 +598,18 @@ void ModMain() {
         botw::StartMap();
     }
     botw::AskBeforeChests(MayOpen);
-    botw::OnGone([](uintptr_t actor) {
+    const auto gone = [](uintptr_t actor) {
         base::Log("gone: %s", botw::NameOf(actor));
         g_GoneApples += actor == g_Apple;
         g_GoneEnemies += actor == g_Enemy;
-    });
+    };
+    const auto mayRush = [] { ++g_RushAsked; return true; };
+    botw::OnGone(gone);
     botw::AskBeforeDrops([](uintptr_t actor) {
         g_DropsAsked += actor == g_Enemy;
         return false;
     });
-    botw::AskBeforeFlurryRush([] { ++g_RushAsked; return true; });
+    botw::AskBeforeFlurryRush(mayRush);
     botw::AskBeforeBowTime([] { return true; });
     botw::AskBeforeThinking([](uintptr_t actor) {
         if (actor != g_Still) return true;
@@ -615,6 +617,10 @@ void ModMain() {
         return false;
     });
     botw::OnFrame(Step);
+    const unsigned hooks = base::HookCount();
+    botw::OnGone(gone);
+    botw::AskBeforeFlurryRush(mayRush);
+    Say(base::HookCount() == hooks, "asked for a second time nothing is hooked again");
     Say(base::HooksFailed() == 0, "all hooks are set");
     base::Log("%u hooks", base::HookCount());
 }

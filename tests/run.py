@@ -8,6 +8,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -15,7 +16,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, 'build_tools'))
 import sdk  # noqa: E402
 
-ON_PC = ['arm64_test', 'pose_test', 'base_test', 'botw_test', 'ui_test']
+ON_PC = ['arm64_test', 'pose_test', 'base_test', 'botw_test', 'calls_test', 'ui_test']
 
 vc = sorted(glob.glob(r'C:\Program Files*\Microsoft Visual Studio\*\*\VC\Auxiliary\Build\vcvars64.bat'))
 if not vc:
@@ -82,6 +83,34 @@ def empty_mod(tmp, versions):
     return good
 
 
+def build_id_ok(tmp):                                      # a header from anywhere makes another number, the same sources the same one
+    mod, headers = os.path.join(tmp, 'numbered'), os.path.join(tmp, 'headers')
+    os.makedirs(mod)
+    os.makedirs(os.path.join(headers, 'out'))
+
+    def number(value, *defines, where=headers):
+        with open(os.path.join(where, 'value.hpp'), 'w') as f:
+            f.write(f'#define VALUE {value}\n')
+        return sdk.build_id(os.path.join(headers, 'out'), 'Numbered', [mod], [headers], defines)
+    one, two, again, test = number(1), number(2), number(1), number(1, '-DMOD_DEV=1')
+    good = len({one, two, test}) == 3 and one == again == number(3, where=os.path.join(headers, 'out'))
+    print('build id: ' + ('ok' if good else 'WRONG'))
+    return good
+
+
+def zip_ok(tmp):
+    out = os.path.join(tmp, 'zip')
+    os.makedirs(os.path.join(out, 'exefs'))
+    for name in ('subsdk9', 'main.npdm'):                  # only the first belongs in it
+        with open(os.path.join(out, 'exefs', name), 'w') as f:
+            f.write(name)
+    path = sdk.pack(out, 'A mod', 'Numbered', '1.0.0')
+    with zipfile.ZipFile(path) as z:
+        good = os.path.basename(path) == 'Numbered-1.0.0-SWITCH-1.9.0-EMU.zip' and z.namelist() == ['A mod/exefs/subsdk9']
+    print('zip: ' + ('ok' if good else 'WRONG'))
+    return good
+
+
 with tempfile.TemporaryDirectory() as tmp:
     os.makedirs(os.path.join(tmp, 'empty'))
     with open(os.path.join(tmp, 'empty', 'main.cpp'), 'w') as f:
@@ -89,6 +118,7 @@ with tempfile.TemporaryDirectory() as tmp:
     with ThreadPoolExecutor(4) as pc, ThreadPoolExecutor(2) as console:
         tests = [pc.submit(on_pc, name, tmp) for name in ON_PC]
         builds = [console.submit(empty_mod, tmp, v) for v in [sdk.VERSIONS, *((v,) for v in sdk.VERSIONS)]]
+        builds += [console.submit(build_id_ok, tmp), console.submit(zip_ok, tmp)]
     print('\n'.join(t.result()[0] for t in tests))
     ok = all([t.result()[1] for t in tests] + [b.result() for b in builds])
 ok = subprocess.run([sys.executable, '-I', os.path.join(ROOT, 'example', 'build.py')]).returncode == 0 and ok
