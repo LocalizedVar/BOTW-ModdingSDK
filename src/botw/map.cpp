@@ -9,8 +9,6 @@
 namespace botw {
 namespace {
 
-bool Sane(float v) { return v > -20000 && v < 20000; }
-
 // ---- stamps: where the game's menus are calculated, which is not the thread of the actors ----
 struct { Stamp kind; float at[3]; } g_Stamp;               // written before g_Stamped is OnItsWay
 Stamped g_Stamped = Stamped::Nothing;
@@ -53,8 +51,21 @@ bool OnPosition160(const Text* name, float* out, void* resource, void* type) {
     return OnPosition(0, name, out, resource, type);
 }
 
+// On his way there: from startWarpDemo until he was gone and is back. The game asks for g_Spot somewhere in between.
+constexpr unsigned kDeparts = 600;                         // frames until he has to be gone, or the game hasn't begun it
+unsigned g_Departs = 0;
+bool g_Away = false;
+void Travel() {
+    Matrix at;
+    if (!Link(at)) { g_Away = g_Departs != 0; return; }
+    if (g_Away) g_Departs = 0;
+    else if (g_Departs) --g_Departs;
+    g_Away = false;
+}
+
 unsigned g_Hold = 0;                                       // frames he is still held at g_Spot
 void Hold() {
+    Travel();
     if (!g_Hold) return;
     Matrix at;
     if (!Link(at)) { g_Hold = 0; return; }                 // a loading screen: when he is back it is another map, or another save
@@ -83,7 +94,7 @@ void StartMap() {
 }
 
 bool PutStamp(Stamp kind, float x, float y, float z) {
-    if (!Started() || __atomic_load_n(&g_Stamped, __ATOMIC_ACQUIRE) == Stamped::OnItsWay || !Sane(x) || !Sane(y) || !Sane(z)) return false;
+    if (!Started() || __atomic_load_n(&g_Stamped, __ATOMIC_ACQUIRE) == Stamped::OnItsWay || !Sane(x, y, z)) return false;
     g_Stamp = {kind, {x, y, z}};
     __atomic_store_n(&g_Stamped, Stamped::OnItsWay, __ATOMIC_RELEASE);
     return true;
@@ -94,7 +105,7 @@ bool MayTravel() { return !base::Call<bool()>(game::isWarpProhibited)(); }
 
 bool Warp(float x, float y, float z) {
     Matrix at;
-    if (!Started() || !Link(at) || !Sane(x) || !Sane(y) || !Sane(z)) return false;
+    if (!Started() || g_Departs || !Link(at) || !Sane(x, y, z)) return false;
     const float dx = x - at.X(), dy = y - at.Y(), dz = z - at.Z(), way = dx * dx + dy * dy + dz * dz;
     const bool isFar = way > 1000.0f * 1000.0f;
     if (isFar && (strcmp(MapType(), "MainField") || !(g_Position.original || g_Position160.original))) return false;
@@ -104,6 +115,7 @@ bool Warp(float x, float y, float z) {
         return true;
     }
     g_Hold = 0;
+    g_Departs = kDeparts;
     // The square it is on, "MainField/E-6": columns A to J from the west, rows 1 to 8 from the north, a kilometre each.
     const auto cell = [](float v, int count) { const int n = static_cast<int>(v / 1000.0f); return v < 0 ? 0 : n >= count ? count - 1 : n; };
     static char s_Square[] = "MainField/A-1";

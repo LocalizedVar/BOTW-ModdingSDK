@@ -1,7 +1,9 @@
 #include "chests.hpp"
 #include <atomic>
+#include "actors.hpp"
 #include "base/hook.hpp"
 #include "base/log.hpp"
+#include "base/str.hpp"
 #include "base/system.hpp"
 #include "flags.hpp"
 #include "number_set.hpp"
@@ -15,28 +17,10 @@ namespace {
 void (*g_Opened)(const char*, const char*) = nullptr;
 May (*g_May)(const char*) = nullptr;
 
-struct Name {
-    char s[64];
-    unsigned n = 0;
-    Name& Add(const char* t) {
-        while (*t && n + 1 < sizeof(s)) s[n++] = *t++;
-        s[n] = 0;
-        return *this;
-    }
-    Name& Num(uint32_t v) {
-        char digits[11];
-        int i = 10;
-        digits[i] = 0;
-        do {
-            digits[--i] = static_cast<char>('0' + v % 10);
-            v /= 10;
-        } while (v);
-        return Add(digits + i);
-    }
-};
+using Name = base::Str<64>;
 Name NameOf(uintptr_t actor) {
     Name n;
-    return n.Add(MapType()).Add("_").Add(Field<const char*>(actor, game::Actor_name)).Add("_").Num(Field<uint32_t>(actor, game::Actor_hash));
+    return n.Add(MapType()).Add("_").Add(Field<const char*>(actor, game::Actor_name)).Add("_").Num(MapNumberOf(actor));
 }
 bool IsChest(uintptr_t actor) {
     const char* n = Field<const char*>(actor, game::Actor_name);
@@ -70,7 +54,7 @@ bool FlagsAreRead() { return base::Ticks() - g_LastTheirs > base::kTicksPerSecon
 base::Hook<void(uintptr_t, bool)> UsedHook;
 void OnUsed(uintptr_t actor, bool used) {
     UsedHook.original(actor, used);
-    if (used && IsChest(actor)) AddOurs(Field<uint32_t>(actor, game::Actor_hash));
+    if (used && IsChest(actor)) AddOurs(MapNumberOf(actor));
 }
 // Without that function (1.6.0): every flag of the map, by its handle.
 base::Hook<bool(uintptr_t, bool, int32_t)> FlagHook;
@@ -79,7 +63,7 @@ bool OnFlag(uintptr_t manager, bool value, int32_t handle) {
     return FlagHook.original(manager, value, handle);
 }
 uint32_t KeyOf(uintptr_t actor) {                          // what g_Ours has for it
-    if (!game::Has(game::setBoolByHandle)) return Field<uint32_t>(actor, game::Actor_hash);
+    if (!game::Has(game::setBoolByHandle)) return MapNumberOf(actor);
     const uintptr_t object = Field<uintptr_t>(actor, game::Actor_mapObject);
     return object ? Field<uint32_t>(object, game::MapObject_flag) + 1 : 0;
 }
@@ -123,7 +107,7 @@ base::Hook<void(uintptr_t)> CalcHook;
 void OnCalc(uintptr_t ai) {
     uint8_t& touched = Field<uint8_t>(ai, game::TreasureBox_touched);
     const uintptr_t actor = Field<uintptr_t>(ai, game::TreasureBox_actor);
-    const uint32_t hash = Field<uint32_t>(actor, game::Actor_hash);
+    const uint32_t hash = MapNumberOf(actor);
     // Link opens it himself: it is no longer to be changed, or what is in it might get lost halfway.
     if (touched && g_Theirs.Has(hash) && FlagsAreRead() && !ChestOpened(NameOf(actor).s)) g_Theirs.Take(hash);
     const auto ask = g_May;
@@ -153,13 +137,14 @@ void AskBeforeChests(May (*may)(const char*)) { g_May = may; }
 
 bool ChestOpened(const char* chest) { return GetFlag(chest); }
 
-void OpenChest(const char* chest) {
-    if (ChestOpened(chest)) return;
-    SetFlag(chest, true);
+bool OpenChest(const char* chest) {
+    if (ChestOpened(chest)) return true;
+    if (!SetFlag(chest, true)) return false;
     uint32_t hash = 0;
     for (const char* p = chest; *p; ++p) hash = *p >= '0' && *p <= '9' ? hash * 10 + static_cast<uint32_t>(*p - '0') : 0;
     g_LastTheirs = base::Ticks();
     if (!g_Theirs.Add(hash)) base::Log("chest %s is open in the save, but may look closed until it is loaded again", chest);
+    return true;
 }
 
 }  // namespace botw

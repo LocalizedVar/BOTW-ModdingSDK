@@ -15,7 +15,7 @@ Stamped LastStamp();                                       // what became of it.
 // Fast travel is allowed now: not in a shrine's fight, in a cutscene, ... Warp() doesn't ask.
 bool MayTravel();
 // Takes Link to a place on the map he is on. Up to a kilometre he is moved and held there until the ground is loaded; further it is the game's fast
-// travel, with its loading screen, which only the main field has. False: not possible here.
+// travel, with its loading screen, which only the main field has. False: not possible here, or he is on such a journey already.
 bool Warp(float x, float y, float z);
 
 }  // namespace botw

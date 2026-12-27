@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <cstring>
 #include "base/crc32.hpp"
+#include "base/str.hpp"
 
 namespace ui {
 
@@ -14,23 +15,7 @@ inline bool StartsWith(const char* s, const char* pre) {
     return true;
 }
 
-// Bounded string builder; always terminated.
-template <unsigned N>
-struct Str {
-    char s[N] = {};
-    unsigned n = 0;
-    Str& Clear() { n = 0; s[0] = '\0'; return *this; }
-    Str& Ch(char c) { if (n + 1 < N) { s[n++] = c; s[n] = '\0'; } return *this; }
-    Str& Add(const char* t) { while (t && *t) Ch(*t++); return *this; }
-    Str& Num(int64_t v) {
-        char d[24]; int k = 0;
-        uint64_t u = v < 0 ? 0 - static_cast<uint64_t>(v) : static_cast<uint64_t>(v);
-        do { d[k++] = static_cast<char>('0' + u % 10); u /= 10; } while (u);
-        if (v < 0) Ch('-');
-        while (k) Ch(d[--k]);
-        return *this;
-    }
-};
+using base::Str;
 
 inline constexpr uint32_t Fnv32(const char* s, uint32_t h = 2166136261u) {
     while (*s) { h ^= static_cast<uint8_t>(*s++); h *= 16777619u; }

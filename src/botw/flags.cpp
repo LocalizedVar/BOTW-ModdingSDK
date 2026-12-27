@@ -29,14 +29,17 @@ bool GetFlag(const char* name) {
     return set && base::Call<bool(uintptr_t, bool*, const Text*, bool)>(game::TriggerParam_getBool)(set, &value, &key, false) && value;
 }
 
-void SetFlag(const char* name, bool value) {
+bool SetFlag(const char* name, bool value) {
     const Text key(name);
-    if (game::Has(game::setBoolByKey)) { base::Call<bool(bool, const Text*, bool)>(game::setBoolByKey)(value, &key, false); return; }
+    if (game::Has(game::setBoolByKey)) return base::Call<bool(bool, const Text*, bool)>(game::setBoolByKey)(value, &key, false);
     const Manager m;
-    if (!m.at || m.Locked()) return;
-    for (unsigned n = 0; n < m.Sets(); ++n)
-        if (const uintptr_t set = m.Set(n))
-            base::Call<bool(uintptr_t, bool, const Text*, bool, bool)>(game::TriggerParam_setBool)(set, value, &key, m.Checked(), false);
+    if (!m.at || m.Locked()) return false;
+    bool ok = true;
+    for (unsigned n = 0; n < m.Sets(); ++n) {
+        const uintptr_t set = m.Set(n);
+        ok = set && base::Call<bool(uintptr_t, bool, const Text*, bool, bool)>(game::TriggerParam_setBool)(set, value, &key, m.Checked(), false) && ok;
+    }
+    return ok;
 }
 
 int GetNumber(const char* name) {
@@ -47,13 +50,17 @@ int GetNumber(const char* name) {
     return set && base::Call<bool(uintptr_t, int*, const Text*, bool)>(game::TriggerParam_getS32)(set, &value, &key, false) ? value : 0;
 }
 
-void SetNumber(const char* name, int value) {
+bool SetNumber(const char* name, int value) {
     const Text key(name);
-    if (game::Has(game::setS32ByKey)) { base::Call<bool(int, const Text*, bool)>(game::setS32ByKey)(value, &key, false); return; }
+    if (game::Has(game::setS32ByKey)) return base::Call<bool(int, const Text*, bool)>(game::setS32ByKey)(value, &key, false);
     const Manager m;
-    if (!m.at || m.Locked()) return;
-    for (unsigned n = 0; n < m.Sets(); ++n)
-        if (const uintptr_t set = m.Set(n)) base::Call<bool(uintptr_t, int, const Text*, bool)>(game::TriggerParam_setS32)(set, value, &key, m.Checked());
+    if (!m.at || m.Locked()) return false;
+    bool ok = true;
+    for (unsigned n = 0; n < m.Sets(); ++n) {
+        const uintptr_t set = m.Set(n);
+        ok = set && base::Call<bool(uintptr_t, int, const Text*, bool)>(game::TriggerParam_setS32)(set, value, &key, m.Checked()) && ok;
+    }
+    return ok;
 }
 
 }  // namespace botw

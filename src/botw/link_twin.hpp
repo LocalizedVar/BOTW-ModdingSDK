@@ -9,7 +9,7 @@ namespace botw {
 
 struct Look {                                              // names of actors; "" is nothing
     static constexpr int kClothes = 6, kWeapons = 3, kName = 40;
-    char clothes[kClothes][kName];                         // head, body, legs, and three small ones: belt, quiver strap, Sheikah Slate
+    char clothes[kClothes][kName];                         // at most 39 letters: head, body, legs, and three small ones: belt, quiver strap, Sheikah Slate
     uint8_t dye[kClothes];                                 // 255: none
     char weapon[kWeapons][kName];                          // weapon, shield, bow
 };
@@ -19,7 +19,7 @@ bool Same(const Look& a, const Look& b);
 bool LinkLook(Look& out);
 bool LinkPose(Pose& out);                                  // of the last frame
 
-void StartTwins();                                         // in ModMain()
+void StartTwins();                                         // in ModMain(), or there are none
 
 // Like a Puppet it must stay where it is for as long as the game runs.
 class LinkTwin {
@@ -32,7 +32,7 @@ public:
     void Update();                                         // every frame, also after Remove()
     bool Here() const { return m_Body.Here(); }
     bool OnItsWay() const { return m_Body.OnItsWay(); }
-    void Wear(const Look& look) { m_Look = look; }
+    void Wear(const Look& look);                           // any bytes do no harm: a name that is too long is cut off
     // Every frame. Without a pose he stands as in the inventory, looking to where `at` does; with one, the pose says where to.
     void Stand(const Matrix& at, const Pose* pose);
     void Remove();

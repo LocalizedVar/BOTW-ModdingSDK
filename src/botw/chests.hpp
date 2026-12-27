@@ -18,6 +18,8 @@ void AskBeforeChests(May (*may)(const char* chest));        // it takes StartChe
 
 // While Link() is true.
 bool ChestOpened(const char* chest);
-void OpenChest(const char* chest);                         // the game keeps it a few frames later. Nobody gets what is in it. `opened` isn't called
+// The game keeps it a few frames later. Nobody gets what is in it. `opened` isn't called.
+// False: there is no such chest, or the game doesn't let anybody change the save just now; try again later.
+bool OpenChest(const char* chest);
 
 }  // namespace botw

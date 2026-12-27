@@ -45,7 +45,7 @@ bool PassTo(float hour) {
 
 void OnWait(void (*f)(float hour)) {
     g_OnWait = f;
-    if (!g_PassTo.original) g_PassTo.Set(game::TimeMgr_passTo, OnPassTo);
+    g_PassTo.Set(game::TimeMgr_passTo, OnPassTo);
 }
 
 }  // namespace botw

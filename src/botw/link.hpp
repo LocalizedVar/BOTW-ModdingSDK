@@ -1,6 +1,6 @@
 #pragma once
 // Link's hearts, his money, and what he is doing. On the game's thread, while Link() is true. His place is in world.hpp, what he carries in items.hpp.
-// StartWorld() has to be in ModMain(), or there is no Link: then all are 0 or false.
+// StartWorld() has to be in ModMain(), or there is no Link: then all are 0 or false, but for Rupees(), which the save has.
 
 namespace botw {
 

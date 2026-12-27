@@ -22,11 +22,12 @@ struct {
         for (unsigned i = 0; i < count; ++i) set[i] = set[i + n];
     }
     void Wait() { until = base::Ticks() + base::kTicksPerSecond / 5; }
-    void Set(int rupees) {
+    bool Set(int rupees) {
+        if (!SetNumber(kRupees, rupees)) return false;
         if (!count) Wait();
         if (count == kMost) Forget(1);
         set[count++] = rupees;
-        SetNumber(kRupees, rupees);
+        return true;
     }
     int Get() {
         const int now = GetNumber(kRupees);
@@ -43,9 +44,10 @@ struct {
             return last;
         }
         // Not one of ours: the game has given or taken some meanwhile. Both shall count. (Which came first can't be seen: right up to one of our steps.)
-        const int both = last + change;
-        Set(both < 0 ? 0 : both > kMostRupees ? kMostRupees : both);
-        return set[count - 1];
+        const int sum = last + change, both = sum < 0 ? 0 : sum > kMostRupees ? kMostRupees : sum;
+        if (Set(both)) return both;
+        count = 0;
+        return now;
     }
 } g_Rupees;
 
@@ -76,7 +78,7 @@ bool SetMostHearts(int quarters) {
     if (!info || quarters < 4 || quarters > 120 || quarters % 4) return false;
     if (game::Has(game::PlayerInfo_setMaxHeartValue)) base::Call<void(uintptr_t, int)>(game::PlayerInfo_setMaxHeartValue)(info, quarters);
     else {
-        SetNumber("MaxHartValue", quarters);
+        if (!SetNumber("MaxHartValue", quarters)) return false;
         Field<float>(info, game::PlayerInfo_maxLife) = static_cast<float>(quarters);
     }
     if (Hearts() > quarters) SetHearts(quarters);
@@ -89,8 +91,7 @@ bool AddRupees(int by) {
     if (!LinkActor()) return false;
     const int64_t now = static_cast<int64_t>(Rupees()) + by;
     if (by < 0 && now < 0) return false;
-    g_Rupees.Set(now > kMostRupees ? kMostRupees : static_cast<int>(now));
-    return true;
+    return g_Rupees.Set(now > kMostRupees ? kMostRupees : static_cast<int>(now));
 }
 
 bool Gliding() {

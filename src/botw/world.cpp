@@ -35,11 +35,6 @@ void OnLinkMoves(uintptr_t player) {
     __atomic_store_n(&g_LinkSeen, __atomic_load_n(&g_Frame, __ATOMIC_RELAXED), __ATOMIC_RELEASE);
 }
 
-bool Sane(const Matrix& at) {
-    for (float v : {at.X(), at.Y(), at.Z()}) if (!(v > -20000.0f && v < 20000.0f)) return false;
-    return true;
-}
-
 // The hook on Link stops being called while he is away. Counted in frames, not in time: one slow frame doesn't make him go.
 bool LinkSeen() {
     constexpr uint32_t kFramesWithout = 8;     // about a quarter of a second
@@ -92,6 +87,11 @@ void OnRootTask(uintptr_t task) {
 
 }  // namespace
 
+bool Sane(float x, float y, float z) {
+    for (float v : {x, y, z}) if (!(v > -20000.0f && v < 20000.0f)) return false;
+    return true;
+}
+
 Matrix Standing(float x, float y, float z, float turn) {
     float s, c;
     SineCosine(turn, s, c);
@@ -116,12 +116,12 @@ void OnFrame(void (*f)()) {
 }
 
 bool Link(Matrix& out) {
-    if (!LinkSeen() || !Sane(g_LinkAt)) return false;
+    if (!LinkSeen() || !Sane(g_LinkAt.X(), g_LinkAt.Y(), g_LinkAt.Z())) return false;
     out = g_LinkAt;
     return true;
 }
 
-uintptr_t LinkActor() { return LinkSeen() && Sane(g_LinkAt) ? g_Link : 0; }
+uintptr_t LinkActor() { return LinkSeen() && Sane(g_LinkAt.X(), g_LinkAt.Y(), g_LinkAt.Z()) ? g_Link : 0; }
 
 bool MoveLink(const Matrix& to) {
     if (!LinkSeen()) return false;

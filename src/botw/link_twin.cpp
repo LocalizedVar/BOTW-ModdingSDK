@@ -1,6 +1,8 @@
 #include "link_twin.hpp"
 #include <cstring>
+#include "actors.hpp"
 #include "base/hook.hpp"
+#include "base/log.hpp"
 
 namespace botw {
 namespace {
@@ -43,7 +45,8 @@ void ShowAtOnce(uintptr_t actor) {
 }
 
 template <size_t N> void Copy(char (&to)[N], const char* from) { size_t i = 0; for (; from && from[i] && i + 1 < N; ++i) to[i] = from[i]; to[i] = 0; }
-bool Equal(const char* a, const char* b) { return !strcmp(a, b); }
+bool Equal(const char* a, const char* b) { return !strncmp(a, b, Look::kName); }
+bool g_Started = false;
 
 }  // namespace
 
@@ -129,7 +132,7 @@ struct TwinHooks {
     // Weapons are smaller on Link than on anyone else.
     static inline base::Hook<void(uintptr_t)> Scale;
     static void OnScale(uintptr_t weapon) {
-        if (!Of(Method<uintptr_t(uintptr_t)>(weapon, game::Weapon_getHolder)(weapon))) { Scale.original(weapon); return; }
+        if (!Of(HolderOf(weapon))) { Scale.original(weapon); return; }
         AsOnLink(weapon);
     }
     static void AsOnLink(uintptr_t weapon) {
@@ -145,7 +148,7 @@ struct TwinHooks {
     static inline base::Hook<void(uintptr_t)> WeaponFrame;
     static void OnWeaponFrame(uintptr_t weapon) {
         WeaponFrame.original(weapon);
-        if (Of(Method<uintptr_t(uintptr_t)>(weapon, game::Weapon_getHolder)(weapon))) AsOnLink(weapon);
+        if (Of(HolderOf(weapon))) AsOnLink(weapon);
     }
 
     // When any of these actors goes, the game forgets the one of the inventory, whichever it was.
@@ -173,9 +176,8 @@ struct TwinHooks {
 };
 
 void StartTwins() {
-    static bool s_Started = false;
-    if (s_Started) return;
-    s_Started = true;
+    if (g_Started) return;
+    g_Started = true;
     StartWorld();
     TwinHooks::Bind.Set(game::ArmorBase_bindModelToPauseMenuSceneIfNeeded, TwinHooks::OnBind);
     TwinHooks::Free.Set(game::PauseMenuPlayer_freeResources, TwinHooks::OnFree);
@@ -185,6 +187,12 @@ void StartTwins() {
 
 bool LinkTwin::Make(const Matrix& at) {
     static_assert(sizeof(m_Clothes) == game::PlayerArmors_size);
+    static bool s_Said = false;
+    if (!g_Started) {
+        if (!s_Said) base::Log("botw/link_twin.hpp: StartTwins() is missing in ModMain()");
+        s_Said = true;
+        return false;
+    }
     // The first PauseMenuPlayer the game sees becomes the one of the inventory: that has to be its own.
     const uintptr_t menu = base::Variable<uintptr_t>(game::var_OnUiActorMgr);
     if (!menu || !Field<uintptr_t>(menu, game::OnUiActorMgr_link)) return false;
@@ -203,6 +211,12 @@ bool LinkTwin::Make(const Matrix& at) {
     const bool made = m_Body.Make("PauseMenuPlayer", at);
     if (!made) GiveBack();
     return made;
+}
+
+void LinkTwin::Wear(const Look& look) {
+    m_Look = look;
+    for (auto& name : m_Look.clothes) name[Look::kName - 1] = 0;
+    for (auto& name : m_Look.weapon) name[Look::kName - 1] = 0;
 }
 
 // His place, once nothing of him is there any more: the hooks have to know him until then.

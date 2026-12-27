@@ -13,6 +13,7 @@ struct Matrix {                                            // turns and moves, a
     float Z() const { return m[2][3]; }
 };
 Matrix Standing(float x, float y, float z, float turn);    // upright, looking to `turn` (radians, 0 is +z)
+bool Sane(float x, float y, float z);                      // numbers, and not far outside of the map
 
 void StartWorld();                                         // in ModMain(), any number of times
 void OnFrame(void (*f)());                                 // once per frame of the game, before its actors move. Up to 16
