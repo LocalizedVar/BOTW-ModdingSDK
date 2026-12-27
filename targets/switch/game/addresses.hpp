@@ -105,7 +105,6 @@ inline constexpr Number StageInfo_getCurrentMapName{0x12082f8, 0x10f4568, kAbsen
 inline constexpr Number StageInfo_getCurrentMapType{0x1208304, 0x10f4574, kAbsent, 0x0d595cc};
 inline constexpr Number MubinIter_tryGetParamUIntByKey{0x128d5b8, 0x11797b8, 0x1866230, 0x0dc33e4};
 inline constexpr Number UiSoundMgr_playSound{0x13949c0, 0x1280ae0, kAbsent, 0x0ed9888};
-inline constexpr Number UI_isDungeonMessageClosed{0x13e8c88, 0x12d4b48, kAbsent, 0x0f21360};
 inline constexpr Number UI_openDungeonTitleOrMessage{0x13e9ff4, 0x12d5eb4, 0x1a32b40, 0x0f22d8c};
 inline constexpr Number ScreenMessageDialog_onUpdate{0x13f4584, 0x12e0430, 0x1a409c0, 0x0f2ed5c};
 inline constexpr Number ActorParamMgr_allocParam{0x14c3440, 0x13af2e0, 0x1b88ed0, 0x0fe7f4c};
@@ -213,5 +212,25 @@ inline constexpr Number slot_OpenFile{0x1d78440, 0x1c17440, 0x2c7f080, 0x2263958
 inline constexpr Number slot_GetNpadStates_handheld{0x1d78670, 0x1c17670, 0x2c7f1c8, 0x22638e0}; // _ZN2nn3hid13GetNpadStatesEPNS0_17NpadHandheldStateEiRKj
 inline constexpr Number slot_GetNpadStates_joyDual{0x1d78650, 0x1c17650, 0x2c7f1d0, 0x22638e8}; // _ZN2nn3hid13GetNpadStatesEPNS0_16NpadJoyDualStateEiRKj
 inline constexpr Number slot_GetNpadStates_fullKey{0x1d78658, 0x1c17658, 0x2c7f1d8, 0x22638f0}; // _ZN2nn3hid13GetNpadStatesEPNS0_16NpadFullKeyStateEiRKj
+
+// Only the randomizer uses these. "for x": stands in for x in a version that hasn't got it
+inline constexpr Number PlacementRequest_get{0x0b0fd20, 0x09fc810, kAbsent, 0x05cc904}; // (no name; only AutoPlacementMgr::doSpawn calls it)
+inline constexpr Number RootAi_getMapUnitParam_float{0x10c9c04, 0x0fb5e74, kAbsent, 0x0bf4980}; // ai::RootAi::getMapUnitParam<float>
+inline constexpr Number PauseMenuDataMgr_unequipAll{kAbsent, kAbsent, kAbsent, 0x08a95fc}; // for takeArmorOff: of a kind of item
+inline constexpr Number putOnDefaultArmor{kAbsent, kAbsent, 0x0b806f0, 0x05e5524}; // for takeArmorOff: Link's own skin
+inline constexpr Number EventMetadata_setGetItem{kAbsent, kAbsent, kAbsent, 0x06a4560}; // for startGetItemEvent
+inline constexpr Number SaveSystem_reset{kAbsent, kAbsent, kAbsent, 0x0855dcc}; // for the title's resetSaveSystemForNewGame
+inline constexpr Number MessageSet_findMessageToo{kAbsent, kAbsent, kAbsent, 0x0ae954c}; // a second copy of findMessage, with one caller of its own
+inline constexpr Number var_ArmorOwner{kAbsent, kAbsent, 0x2c9a458, 0x22ab2b8}; // for takeArmorOff: what putOnDefaultArmor belongs to
+inline constexpr Number EventMetadata_constructNamed{kAbsent, kAbsent, 0x15f60d0, kAbsent}; // for construct, setNames and destruct: (meta, flow, entry, "")
+inline constexpr Number EventMgr_startEvent{kAbsent, kAbsent, 0x15e59e0, kAbsent}; // for EventMgr_start: evt::Manager's own, (args, result)
+inline constexpr Number TriggerParam_getS32{kAbsent, kAbsent, 0x163a590, kAbsent};
+inline constexpr Number TriggerParam_setS32{kAbsent, kAbsent, 0x163f9c0, kAbsent};
+inline constexpr Number MapUnitParams_read{kAbsent, kAbsent, 0x1527360, kAbsent}; // for RootAi_getMapUnitParam_*: all of them, once
+inline constexpr Number MessageSet_textSize{kAbsent, kAbsent, 0x1368c60, kAbsent}; // for findMessage: asked before each text is read
+inline constexpr Number crc32{kAbsent, kAbsent, 0x1274010, kAbsent}; // for InfoData_getActorIter: of the name, before each search for its row
+inline constexpr Number ByamlIter_tryGetDataByKey{kAbsent, kAbsent, 0x1245240, kAbsent}; // for InfoData's numbers
+inline constexpr Number TimeMgr_calc{0x1426054, 0x1311ef4, 0x1a82150, 0x0f61ea0}; // world::TimeMgr::calc_
+inline constexpr Number TimeMgr_setTime{0x1426b7c, 0x1312a1c, kAbsent, 0x0f62d1c}; // world::TimeMgr::setTimeWithoutDayChecks
 
 }  // namespace game

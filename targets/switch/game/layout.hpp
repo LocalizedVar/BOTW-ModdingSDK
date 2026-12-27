@@ -47,7 +47,6 @@ inline constexpr uint32_t Actor_name = 0x10;               // const char*
 inline constexpr uint32_t Actor_params = 0x570;            // its general parameters are at +0xa8 of that
 inline constexpr uint32_t Actor_scale = 0x418;             // 3 floats
 inline constexpr uint32_t Actor_hash = 0x640;              // which object of the map it is
-inline constexpr uint32_t Actor_rootAi = 0x558;
 inline constexpr uint32_t Actor_isGoing = 0x694;           // int, 0: it isn't
 inline constexpr uint32_t Actor_opacity = 0x4ec, Actor_fade = 0x4f8, Actor_noFade = 0x68e, Actor_shown = 0x68b;       // 2 floats, 2 bytes
 inline constexpr Number Actor_getWeapons{0x310, 0x310, 0x310, 0x308};          // from here on: places in the actor's table of functions
@@ -89,9 +88,9 @@ inline constexpr uint32_t Pouch_lock = 0x28, Pouch_list = 0x68, Pouch_nodeAt = 0
 inline constexpr uint32_t CriticalSection_mutex = 0x20;    // sead::CriticalSection: its nn::os::MutexType
 inline constexpr Number Player_flurryAsked{0x1278, 0x1278, 0x1278, 0x1168};    // one byte
 inline constexpr uint32_t Params_objects = 0xa8, ParamObjects_count = 0x2b0, ParamObjects_list = 0x2b8;
-inline constexpr uint32_t ParamAttack = 8, ParamAttack_power = 0x50, ParamWeapon = 9, ParamWeapon_linkScale = 0x50;
+inline constexpr uint32_t ParamWeapon = 9, ParamWeapon_linkScale = 0x50;
 // places in the table of functions
-inline constexpr uint32_t Actor_setMtxSlot = 0x2a8, Actor_getLife = 0x2b8, Actor_getMaxLife = 0xf0, Actor_kill = 0x1b0;
+inline constexpr uint32_t Actor_getLife = 0x2b8, Actor_kill = 0x1b0;
 inline constexpr Number Actor_getDamageMgr{0x3f8, 0x3f8, 0x3f8, 0x3f0};
 inline constexpr Number Player_isAttackActive{0x460, 0x460, 0x460, 0x448}, Player_isGuard{0x530, 0x530, 0x530, 0x518};
 inline constexpr uint32_t DamageMgr_addDamage = 0x178;
