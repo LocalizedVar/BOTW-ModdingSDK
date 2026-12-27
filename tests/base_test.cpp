@@ -179,6 +179,18 @@ static void Files() {
     base::ListFiles("sd:/", [](void* to, const char* name) { *static_cast<std::string*>(to) += std::string(name) + " "; }, &names);
     base::ListFiles("sd:/none", [](void* to, const char*) { static_cast<std::string*>(to)->clear(); }, &names);
     Check(names == "other settings.txt ", "the files of a folder");
+    bool each = true;
+    for (int stop = 0; stop < 12; ++stop) {                // switched off after each step of saving
+        g_Card.clear();
+        base::WriteWhole(kPath, "old", 3);
+        g_StopAfter = stop;
+        base::WriteWhole(kPath, "newer", 5);
+        g_StopAfter = -1;
+        names.clear();
+        base::ListFiles("sd:/", [](void* to, const char* name) { *static_cast<std::string*>(to) += std::string(name) + " "; }, &names);
+        each = each && names == std::string(kPath + 4) + " ";
+    }
+    Check(each, "a file is in the list once and by its name, whenever the console was switched off");
     g_Card.clear();
     base::WriteWhole(kPath, "old", 3);
     g_Full = true;

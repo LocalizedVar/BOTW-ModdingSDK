@@ -1,7 +1,9 @@
 #include "files.hpp"
+#include <cstring>
 #include "game/addresses.hpp"
 #include "hook.hpp"
 #include "log.hpp"
+#include "str.hpp"
 
 namespace base {
 namespace {
@@ -44,11 +46,15 @@ bool Allowed(const char* path) {
 }
 
 // Beside a file there may be "<path>.part", which is still being written, and "<path>.new", which is whole and about to take the file's place.
+constexpr char kPart[] = ".part", kNew[] = ".new";
+bool EndsWith(const char* s, const char* end) {
+    const size_t n = __builtin_strlen(s), k = __builtin_strlen(end);
+    return n > k && !strcmp(s + n - k, end);
+}
 struct Beside {
     char part[512], fresh[512];
     bool fits;
     explicit Beside(const char* path) {
-        constexpr char kPart[] = ".part", kNew[] = ".new";
         const size_t n = __builtin_strlen(path);
         fits = n + sizeof(kPart) <= sizeof(part);
         if (!fits) return;
@@ -171,8 +177,16 @@ void ListFiles(const char* folder, void (*each)(void*, const char*), void* conte
     nn::fs::DirectoryHandle handle{};
     if (!Allowed(folder) || nn::fs::OpenDirectory(&handle, folder, nn::fs::kListFiles)) return;
     static nn::fs::DirectoryEntry s_Entry;     // too big for the stack of some threads
+    const size_t top = __builtin_strlen(folder);
+    const char* const slash = top && folder[top - 1] == '/' ? "" : "/";
     for (long n = 0; nn::fs::ReadDirectory(&n, &s_Entry, handle, 1) == 0 && n == 1;) {
         s_Entry.name[sizeof(s_Entry.name) - 1] = '\0';
+        // What a crash has left (Beside): half a file is none, and a new one is given by its real name, unless that is there, too.
+        if (EndsWith(s_Entry.name, kPart)) continue;
+        if (EndsWith(s_Entry.name, kNew)) {
+            s_Entry.name[__builtin_strlen(s_Entry.name) - __builtin_strlen(kNew)] = '\0';
+            if (Exists(Str<512>().Add(folder).Add(slash).Add(s_Entry.name).s)) continue;
+        }
         each(context, s_Entry.name);
     }
     nn::fs::CloseDirectory(handle);

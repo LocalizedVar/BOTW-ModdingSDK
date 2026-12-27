@@ -57,7 +57,7 @@ void MakeFolder(const char* path);
 void DeleteFolder(const char* path);                       // with all that is in it
 bool RemoveFile(const char* path);
 bool MoveFile(const char* from, const char* to);           // false if there is one called `to`
-// Every file in a folder, by its name. Only one thread at a time.
+// Every file in a folder, by its name; not the half ones a crash has left. Only one thread at a time.
 void ListFiles(const char* folder, void (*each)(void* context, const char* name), void* context);
 
 // ---- where the game's own files are ----
