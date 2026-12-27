@@ -7,6 +7,7 @@
 #include "base/pad.hpp"
 #include "base/screen.hpp"
 #include "base/system.hpp"
+#include "base/thread.hpp"
 #include "botw/actors.hpp"
 #include "botw/chests.hpp"
 #include "botw/clock.hpp"
@@ -721,6 +722,10 @@ void Step() {
                 Say(botw::SetFlag("Clear_Dungeon119", false), "a shrine's flag");
             }
             if (s_Since == 30) botw::SetFlag("Clear_Dungeon119", true);
+            static std::atomic<unsigned> s_Ran{0};
+            static unsigned s_Asked = 0;                   // more than there is room for at a time: each ends at once and makes room for the next
+            if (s_Since % 10 == 5 && s_Asked < 6) s_Asked += base::StartThread([](void*) { ++s_Ran; }, nullptr, "short");
+            if (s_Since == 120) Say(s_Asked == 6 && s_Ran == 6, "six short threads, one after the other");
 #if MOD_DEV
             if (s_Since < 10) base::pad::Pretend(s_Since > 2 && s_Since < 7 ? Mask(Button::Down) | Mask(Button::Y) : 0, {});
 #endif
