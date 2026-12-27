@@ -68,5 +68,7 @@ using RedirectFunction = bool (*)(const char* path, FileUse use, char (&other)[1
 // Called when the game asks to make its save files final. True: we have taken care, the system's save isn't touched. May be null.
 using CommitFunction = bool (*)();
 void RedirectFiles(RedirectFunction redirect, CommitFunction commit);          // before the game's main function
+// Where a file of the game is just now: `path`, or `other` if it was given another one.
+const char* GamePath(const char* path, FileUse use, char (&other)[128]);
 
 }  // namespace base

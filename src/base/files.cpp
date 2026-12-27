@@ -14,7 +14,7 @@ CommitFunction g_Commit = nullptr;
 struct Path {                                  // the one the game gave, or ours instead
     const char* path;
     char other[128];
-    Path(const char* p, FileUse use) : path(p) { if (g_Redirect && g_Redirect(p, use, other)) path = other; }
+    Path(const char* p, FileUse use) : path(GamePath(p, use, other)) {}
 };
 
 // The game's own OpenFile goes through here, and through nothing but the first call's work.
@@ -95,6 +95,7 @@ void RedirectFiles(RedirectFunction redirect, CommitFunction commit) {
     ReplaceImport(game::slot_OpenDirectory, OnOpenDirectory);
     ReplaceImport(game::slot_CommitSaveData, OnCommit);
 }
+const char* GamePath(const char* path, FileUse use, char (&other)[128]) { return g_Redirect && g_Redirect(path, use, other) ? other : path; }
 bool FilesReady() { return __atomic_load_n(&g_State, __ATOMIC_ACQUIRE) == 2; }
 bool GameFilesReady() { return __atomic_load_n(&g_State, __ATOMIC_ACQUIRE) >= 2; }
 
