@@ -1,15 +1,14 @@
 #pragma once
 // Small helpers for texts and numbers. There is no C library in a mod.
 #include <cstdint>
+#include <cstring>
+#include "base/crc32.hpp"
 
 namespace ui {
 
 inline unsigned Len(const char* s) { unsigned n = 0; while (s && s[n]) ++n; return n; }
 
-inline bool Eq(const char* a, const char* b) {
-    while (*a && *a == *b) { ++a; ++b; }
-    return *a == *b;
-}
+inline bool Eq(const char* a, const char* b) { return !strcmp(a, b); }
 inline bool StartsWith(const char* s, const char* pre) {
     while (*pre) if (*s++ != *pre++) return false;
     return true;
@@ -53,14 +52,7 @@ inline constexpr uint64_t Mix64(uint64_t z) {
     return z ^ (z >> 31);
 }
 
-inline uint32_t Crc32(const uint8_t* p, uint32_t n, uint32_t crc = 0) {
-    crc = ~crc;
-    for (uint32_t i = 0; i < n; ++i) {
-        crc ^= p[i];
-        for (int k = 0; k < 8; ++k) crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1)));
-    }
-    return ~crc;
-}
+using base::Crc32;
 
 struct SplitMix64 {
     uint64_t s;

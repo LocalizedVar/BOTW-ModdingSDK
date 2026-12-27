@@ -1,5 +1,6 @@
 #if MOD_DEV
 #include "remote.hpp"
+#include <atomic>
 #include "base/files.hpp"
 #include "base/log.hpp"
 #include "base/pad.hpp"
@@ -9,7 +10,9 @@
 namespace dev {
 namespace {
 
-float g_Warp[5] = {};                                      // its number (from 1), then the place, and where to look, in degrees
+// Written where the picture is drawn, read where the actors are.
+std::atomic<float> g_Place[4];                             // of a warp, and where to look, in degrees
+std::atomic<float> g_Number{0};                            // which warp it is, from 1. Written last
 float g_Done = 0;
 
 // The buttons as a hexadecimal mask, the left stick from -100 to 100, a warp, then the right stick. What is left out is 0.
@@ -39,16 +42,20 @@ void Read(base::screen::Size) {
         if (minus) x = -x;
     }
     base::pad::Pretend(mask, {v[0] / 100, v[1] / 100, v[7] / 100, v[8] / 100});
-    for (int i = 0; i < 5; ++i) g_Warp[i] = v[2 + i];
+    if (v[2] == g_Number) return;
+    g_Number = 0;                                          // the place is being written
+    for (int i = 0; i < 4; ++i) g_Place[i] = v[3 + i];
+    g_Number = v[2];
 }
 
 void Warp() {
     static bool s_There = false;
     if (botw::Matrix at; !s_There && botw::Link(at)) { s_There = true; base::Log("Link is there: %f %f %f in %s", at.X(), at.Y(), at.Z(), botw::MapName()); }
-    if (g_Warp[0] == 0 || g_Warp[0] == g_Done) return;
-    if (botw::MoveLink(botw::Standing(g_Warp[1], g_Warp[2], g_Warp[3], g_Warp[4] * 0.01745329f))) {
-        g_Done = g_Warp[0];
-        base::Log("remote: Link moved to %f %f %f", g_Warp[1], g_Warp[2], g_Warp[3]);
+    const float number = g_Number, x = g_Place[0], y = g_Place[1], z = g_Place[2], turn = g_Place[3];
+    if (number == 0 || number == g_Done || number != g_Number) return;
+    if (botw::MoveLink(botw::Standing(x, y, z, turn * 0.01745329f))) {
+        g_Done = number;
+        base::Log("remote: Link moved to %f %f %f", x, y, z);
     }
 }
 

@@ -1,5 +1,5 @@
 #pragma once
-// The letters of menus, as one texture (white, alpha: how much is covered), made from the player's own Font_US.sbfarc: a mod brings none.
+// The letters of menus, as one texture (white, alpha: how much is covered), made from the player's own Font_US.sbfarc or Font_EU.sbfarc: a mod brings none.
 // Without that file a built-in font stands in. The rows from 512 on are free: a mod can put pictures there.
 //
 // The file: Yaz0 around a SARC of BFFNT 4 fonts, each a BNTX texture in BC4. No game is needed here.
@@ -295,7 +295,7 @@ inline void BuildAtlas(Fonts& f, uint8_t* atlas, const uint8_t* sbfarc, uint32_t
     const uint32_t n = size ? Yaz0(sbfarc, size, scratch, scratchCap) : 0;
     const View sarc{scratch, n};
     // Rows 0 to 163 the text, 164 to 391 the headings (at half their size, or they wouldn't fit), 392 to 443 the buttons,
-    // 444 to 475 the Sheikah script and, right of it, the shapes.
+    // 444 to 475 the Sheikah script and, right of it, the shapes, down to 509.
     f.fromGame = n && LoadFont(SarcFile(sarc, "Normal_00.bffnt"), atlas, f.body, 0x20, 0x7e, 0, 0, 1024, 164, 1);
     if (!f.fromGame) {
         f.body = Font{};

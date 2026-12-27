@@ -8,7 +8,7 @@ namespace ui {
 namespace { Fonts g_Fonts; bool g_Tried = false, g_There = false; }
 
 bool LoadFont() {
-    if (g_Tried || !base::FilesReady()) return g_There;
+    if (g_Tried || !base::GameFilesReady()) return g_There;
     g_Tried = true;
     constexpr uint32_t kFileMax = 1u << 20, kArcMax = 5u << 20;
     static_assert(base::screen::kScratchSize >= kFileMax + kArcMax + kAtlasW * kAtlasH * 4);

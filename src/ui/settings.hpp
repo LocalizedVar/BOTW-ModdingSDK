@@ -35,7 +35,7 @@ public:
     template <unsigned N> SettingsPage(const char* title, const char* file, Setting (&settings)[N])
         : m_Title(title), m_File(file), m_Settings(settings), m_Count(static_cast<int>(N)) {}
     void Tick(Canvas& c);                                  // for every picture: reads the file once, opens, changes, draws
-    bool IsOpen() const { return m_Open; }
+    bool IsOpen() const { return m_Open; }                 // on any thread
     Sfx NextSound() { return m_Heard.exchange(Sfx::None); }        // from another thread than Tick()
 
 protected:
@@ -51,7 +51,8 @@ private:
     const char* m_File;
     Setting* m_Settings;
     int m_Count, m_Row = 0, m_Top = 0;
-    bool m_Open = false, m_Held = false, m_Read = false;
+    bool m_BothHeld = false, m_Read = false;
+    std::atomic<bool> m_Open{false};
     std::atomic<Sfx> m_Heard{Sfx::None};
 };
 

@@ -30,6 +30,7 @@ protected:
     void ResetInput() {        // whatever is held now doesn't count as a press
         m_Prev = Pad{true, true, true, true, true, true, true, true, true, true, true, true};
         m_Age = 0; m_Sfx = Sfx::None; m_NoteLeft = 0;
+        for (unsigned& h : m_Held) h = 0;
     }
     void NextFrame() { ++m_Age; if (m_NoteLeft) --m_NoteLeft; }
 
@@ -77,8 +78,11 @@ protected:
         {"1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm-_."},
         {"!?#$%&()+=", "QWERTYUIOP", "ASDFGHJKL'", "ZXCVBNM-_."},
     };
+    // max: at most 63 letters.
     void OpenKeys(const char* title, const char* text, unsigned max, bool shift, int row = 1, bool secret = false) {
-        m_KeyTitle = title; m_Field.Clear().Add(text); m_FieldMax = max;
+        m_KeyTitle = title; m_Field.Clear();
+        m_FieldMax = max < sizeof(m_Field.s) ? max : sizeof(m_Field.s) - 1;
+        for (; text && *text && m_Field.n < m_FieldMax; ++text) m_Field.Ch(*text);
         m_KeyRow = row; m_KeyCol = 0; m_Shift = shift; m_Secret = secret;
         Play(Sfx::Decide);
     }
@@ -169,11 +173,11 @@ protected:
         c.Frame(x, y, w, h, Alpha(Pal::kLine, 0.55f), Canvas::kThin);
         for (int i = 0; i < 4; ++i) c.Diamond(i & 1 ? x + w : x, i & 2 ? y + h : y, 4, Alpha(Pal::kGold, 0.9f));
     }
-    void ScrollBar(Canvas& c, float x, int rows, int top) {
+    void ScrollBar(Canvas& c, float x, int rows, int top, float y = kTop) {
         if (rows <= kVisible) return;
         const float h = kRowH * kVisible;
-        c.Rect(x, kTop, 3, h, {1, 1, 1, 0.12f});
-        c.Rect(x, kTop + h * static_cast<float>(top) / static_cast<float>(rows), 3, h * kVisible / static_cast<float>(rows), Alpha(Pal::kGold, 0.8f));
+        c.Rect(x, y, 3, h, {1, 1, 1, 0.12f});
+        c.Rect(x, y + h * static_cast<float>(top) / static_cast<float>(rows), 3, h * kVisible / static_cast<float>(rows), Alpha(Pal::kGold, 0.8f));
     }
     void SectionTitle(Canvas& c, const char* help) {
         c.Text(c.fonts->body, 640, 150, 23, help, Pal::kDim, Align::Center);

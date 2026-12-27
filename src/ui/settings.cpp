@@ -56,14 +56,14 @@ void SettingsPage::Change(int by) {
 void SettingsPage::Tick(Canvas& c) {
     using base::pad::Button;
     if (!m_Read) {
-        if (!base::FilesReady()) return;
+        if (!base::GameFilesReady()) return;
         m_Read = true;
         static char s_Text[kMostText];
         size_t size = 0;
         if (base::ReadWhole(m_File, s_Text, sizeof(s_Text), size)) ReadSettings(m_Settings, static_cast<unsigned>(m_Count), s_Text, size);
     }
-    const bool both = base::pad::Held(Button::Down) && base::pad::Held(Button::A), pressed = both && !m_Held;
-    m_Held = both;
+    const bool both = base::pad::Held(Button::Down) && base::pad::Held(Button::A), pressed = both && !m_BothHeld;
+    m_BothHeld = both;
     if (!m_Open) {
         if (!pressed) return;
         m_Open = true;
@@ -101,11 +101,7 @@ void SettingsPage::Draw(Canvas& c) {
         c.TextFit(f, x + 44, y + 6, 26, w - 110 - words, s.name, on ? Pal::kSelect : Pal::kText);
         c.Text(f, x + w - 44, y + 6, 26, s.choices[v], v ? Pal::kGold : Pal::kOff, Align::Right);
     }
-    if (m_Count > kVisible) {
-        const float all = kRowH * kVisible, part = all / static_cast<float>(m_Count);
-        c.Rect(x + w - 12, top + 14, 3, all, {1, 1, 1, 0.12f});
-        c.Rect(x + w - 12, top + 14 + part * static_cast<float>(m_Top), 3, part * kVisible, Alpha(Pal::kGold, 0.8f));
-    }
+    ScrollBar(c, x + w - 12, m_Count, m_Top, top + 14);
     c.TextFit(f, x + w * 0.5f, top + h + 12, 21, w, m_Settings[m_Row].about, Pal::kDim, Align::Center);
     Beside(c);
     const H keys[] = {{Icon::A, "Change"}, {Icon::B, "Close"}};
