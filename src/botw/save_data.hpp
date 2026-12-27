@@ -17,7 +17,8 @@
 namespace botw {
 
 struct SaveData {
-    const char* file;                                      // small letters, digits and _, and .sav at the end; at most 31. Never change it, or players lose what is in it
+    // Small letters, digits and _, and .sav at the end; at most 31. Never change it, or players lose what is in it.
+    const char* file;
     uint32_t format;                                       // raise it when the data means something else than before. `got` is told which one it is given
     uint32_t (*put)(uint8_t* to, uint32_t most);           // the game saves: returns how many bytes, up to kMostKept; 0: nothing to keep
     void (*got)(Kept how, uint32_t format, const uint8_t* data, uint32_t size);        // a save is loaded, or a new game begins (None)

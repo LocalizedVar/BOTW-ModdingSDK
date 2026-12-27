@@ -107,7 +107,8 @@ static void FileTest() {
     g_CantWrite = true;
     const bool failed = !f.Save(kOne, 4, Bytes("lost"));
     g_CantWrite = false;
-    Check(failed && f.Save(kOne, 4, Bytes("")) && g_Slots[kOne].empty() && f.Load(kOne, 4) == Kept::None, "a save that fails says so; nothing to keep empties the file");
+    Check(failed, "a save that fails says so");
+    Check(f.Save(kOne, 4, Bytes("")) && g_Slots[kOne].empty() && f.Load(kOne, 4) == Kept::None, "nothing to keep empties the file");
     Check(f.Save("save:/3/mine.sav", 4, Bytes("")) && !g_Slots.count("save:/3/mine.sav"), "nothing to keep makes no file");
     Check(f.Save(kOne, 4, Bytes(std::string(kMostKept, 'x'))) && f.Load(kOne, 4) == Kept::Read && What(f).size() == kMostKept, "as much as there is room for");
     const std::string full = g_Slots[kOne];
