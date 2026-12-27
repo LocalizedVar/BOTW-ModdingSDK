@@ -17,6 +17,7 @@ namespace detail {
 // original: where to call the function as it was. False (and logged) if it can't be done.
 bool Redirect(uint32_t offset, void* to, void*& original);
 bool ReplaceSlot(uint32_t offset, void* to);
+bool Refuse(uint32_t offset);                              // logs and counts it, false
 }  // namespace detail
 
 template <class Signature> class Hook;
@@ -28,17 +29,22 @@ public:
     // Nothing to do where this version has no such function: the feature then has another way.
     bool Set(uint32_t offset, Function ours) {
         if (!game::Has(offset)) return false;
-        if (original) return ours == m_Ours;   // set before: a second time `original` would lead back to ours, without end
+        // Set before: a second time `original` would lead back to ours, without end. Another place needs a Hook of its own.
+        if (original) return (ours == m_Ours && offset == m_At) || detail::Refuse(offset);
         void* o = nullptr;
         const bool ok = detail::Redirect(offset, reinterpret_cast<void*>(ours), o);
         original = reinterpret_cast<Function>(o);
-        if (ok) m_Ours = ours;
+        if (ok) {
+            m_Ours = ours;
+            m_At = offset;
+        }
         return ok;
     }
     Function original = nullptr;               // null until the hook is set
 
 private:
     Function m_Ours = nullptr;
+    uint32_t m_At = 0;
 };
 
 // Makes the game call `ours` for a function it imports from the SDK. `slot` is where

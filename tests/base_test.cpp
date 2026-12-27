@@ -10,6 +10,7 @@
 static unsigned g_Redirected = 0;
 static int g_Stub;
 namespace base::detail {
+bool Refuse(uint32_t) { return false; }
 bool Redirect(uint32_t, void*, void*& original) { ++g_Redirected; original = &g_Stub; return true; }
 bool ReplaceSlot(uint32_t, void*) { ++g_Redirected; return true; }
 }  // namespace base::detail
@@ -175,8 +176,8 @@ static void Hooks() {
     g_Redirected = 0;
     const bool first = hook.Set(0x1000, OnA);
     const auto original = hook.original;
-    Check(first && hook.Set(0x1000, OnA) && !hook.Set(0x1000, OnB) && g_Redirected == 1 && hook.original == original,
-          "a hook is set once; another function is turned down");
+    Check(first && hook.Set(0x1000, OnA) && !hook.Set(0x1000, OnB) && !hook.Set(0x2000, OnA) && g_Redirected == 1 && hook.original == original,
+          "a hook is set once; another function or place is turned down");
     static base::Hook<void()> none;
     Check(!none.Set(game::kAbsent, OnA) && !none.original, "no hook where the version has no such function");
 }

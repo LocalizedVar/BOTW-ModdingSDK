@@ -84,6 +84,12 @@ bool Redirect(uint32_t offset, void* to, void*& original) {
     return false;
 }
 
+bool Refuse(uint32_t offset) {
+    ++g_Failed;
+    Log("hook at %x not set: this Hook is in use for another function", offset);
+    return false;
+}
+
 bool ReplaceSlot(uint32_t offset, void* to) {
     if (WriteProtected(At(offset), &to, sizeof(to))) return true;
     ++g_Failed;

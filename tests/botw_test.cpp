@@ -7,6 +7,7 @@
 
 static std::vector<void*> g_Ours;
 namespace base::detail {
+bool Refuse(uint32_t) { return false; }
 bool Redirect(uint32_t, void* to, void*& original) {
     g_Ours.push_back(to);
     original = reinterpret_cast<void*>(+[](void*) {});     // the game's own function does nothing here
