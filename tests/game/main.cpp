@@ -718,8 +718,9 @@ void Step() {
                 for (unsigned& n : g_Heard) n = 0;
                 g_Thing.Remove();
                 g_Thing.Make("Enemy_Golem_Junior", Beside(0, 25));
-                Say(botw::SetFlag("Clear_Dungeon119", !botw::GetFlag("Clear_Dungeon119")), "a shrine's flag");
+                Say(botw::SetFlag("Clear_Dungeon119", false), "a shrine's flag");
             }
+            if (s_Since == 30) botw::SetFlag("Clear_Dungeon119", true);
 #if MOD_DEV
             if (s_Since < 10) base::pad::Pretend(s_Since > 2 && s_Since < 7 ? Mask(Button::Down) | Mask(Button::Y) : 0, {});
 #endif
@@ -735,7 +736,8 @@ void Step() {
             if (s_There == 90 && boss) botw::KillActor(boss);
             if (s_Since < 600 && !(g_Heard[3] && s_Since > 200)) return;
             Say(g_Heard[3] == 1, "a boss is beaten, and the mod hears of it once");
-            Say(g_Heard[1] <= 1 && !g_Heard[2] && !g_Heard[4], "and of nothing that hasn't happened");
+            Say(g_Heard[1] == 1, "the same for a shrine");
+            Say(!g_Heard[2] && !g_Heard[4], "and of nothing that hasn't happened");
             base::Log("told of %u items, %u shrines, %u quests, %u bosses, %u beasts", g_Heard[0], g_Heard[1], g_Heard[2], g_Heard[3], g_Heard[4]);
             g_Thing.Remove();
             g_Inspector.Show(false);

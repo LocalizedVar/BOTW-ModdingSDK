@@ -15,7 +15,7 @@ and the build. A mod on top of it doesn't have to know where things are in the g
 | `targets/switch` | What is true for the game on the Switch, a column for each version: `game/addresses.hpp`, `game/layout.hpp` (inside the game's objects), `game/version.hpp` (how a version is recognized), `game/number.hpp` (the columns) |
 | `build_tools/sdk.py` | `build()` makes `subsdk9`, `build_together()` one with several mods in it, `release_name()` and `pack()` make the release |
 | `build_tools/flag_names.py` | Makes the file with which the inspector knows the names of flags, from your own dump of the game |
-| `tests/run.py` | Tests on the PC: `py -3.12 -I tests/run.py`, must end with ALL OK. GitHub runs those that need no devkitA64 after every push |
+| `tests/run.py` | Tests on the PC: `py -3.12 -I tests/run.py`, must end with ALL OK. GitHub runs those that need no devkitA64 after every push that changes more than `.md` files |
 | `tests/game.py` | Tests in the game: `py -3.12 -I tests/game.py <folder of a copy of Eden> <the game> [versions]`, must end with ALL OK. Takes about two minutes for each version |
 
 What `src/botw` has; each header says how it is used:
@@ -58,7 +58,7 @@ stands still, and a star on the map to come back to.
 3.  What went wrong is in the emulator's log, on lines that begin with the mod's name.
 
 Several small mods in one file, because only one `subsdk9` can run: `sdk.build_together(out, name, mods=[sdk.Mod('Hearts', ['hearts/src']), ...])`. Each keeps its own
-`ModMain()`, settings file and versions. They can listen to the same things; where a mod is asked, one no is enough. Their settings pages open together, L and R go from one to the next.
+`ModMain()`, settings file and versions. They can listen to the same things; where a mod is asked, one no is enough. The buttons for the settings open the page of the first; L and R go from one to the next.
 
 -   Needs Python 3.12 and devkitA64 in `C:/devkitPro`; the tests need Visual C++.
 -   The Wii U has another processor and system: `src/base` would have to be written again for it, behind the same headers.

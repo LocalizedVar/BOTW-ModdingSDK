@@ -41,9 +41,7 @@
 #define Tell TellNews
 #define g_At g_FlagAt
 #define g_Frame g_NewsFrame
-#define Same SameName
 #include "botw/news.cpp"
-#undef Same
 #undef g_Frame
 #undef g_At
 #undef Tell
