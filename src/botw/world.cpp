@@ -12,9 +12,7 @@ namespace nn::oe { void FinishStartupLogo(); }
 namespace botw {
 namespace {
 
-constexpr unsigned kMost = 32;
-void (*g_Functions[kMost])() = {};
-unsigned g_Count = 0;
+base::List<void (*)(), 32> g_Functions;
 
 base::Hook<void(void*)> g_Calc;
 base::Hook<void(uintptr_t)> g_LinkMoves;
@@ -24,7 +22,7 @@ Matrix g_LinkAt{};
 
 void OnCalc(void* manager) {
     __atomic_fetch_add(&g_Frame, 1u, __ATOMIC_RELAXED);
-    for (unsigned i = 0; i < g_Count; ++i) g_Functions[i]();
+    for (const auto f : g_Functions) f();
     g_Calc.original(manager);
 }
 
@@ -112,10 +110,7 @@ void HoldStart(bool (*wait)()) {
     g_RootTask.Set(game::RootTask_calc, OnRootTask);
 }
 
-void OnFrame(void (*f)()) {
-    if (g_Count < kMost) g_Functions[g_Count++] = f;
-    else base::Log("botw::OnFrame: no room");
-}
+void OnFrame(void (*f)()) { g_Functions.Add(f); }
 
 bool Link(Matrix& out) {
     if (!LinkSeen() || !Sane(g_LinkAt.X(), g_LinkAt.Y(), g_LinkAt.Z())) return false;

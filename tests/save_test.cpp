@@ -8,7 +8,7 @@
 #include <string>
 #include <utility>
 #define g_Count g_WorldCount
-#define kMost kMostFunctions
+
 #define Start StartOfWorld
 #include "botw/world.cpp"
 #undef Start

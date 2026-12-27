@@ -95,9 +95,7 @@ bool OnOpen(void* manager, const Text* device, const Text* path, int mode, bool 
 
 void Start() {
     StartWorld();
-    static bool s_Watching = false;
-    if (!s_Watching) OnFrame(OnEveryFrame);
-    s_Watching = true;
+    OnFrame(OnEveryFrame);
     OpenHook.Set(game::SaveMgr_openSaveFile, OnOpen);
     if (game::Has(game::SaveSystem_reset)) ResetHook.Set(game::SaveSystem_reset, OnReset);
     else NewHook.Set(game::resetSaveSystemForNewGame, OnNew);

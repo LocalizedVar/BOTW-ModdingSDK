@@ -3,16 +3,16 @@
 #include <windows.h>
 #undef min
 #undef max
+#include <algorithm>
 #include <climits>
 #include <cmath>
 #include <map>
 #include <string>
+#include <utility>
 // Each file has names of its own that others have, too.
 #define g_Calc g_WorldCalc
 #define OnCalc OnWorldCalc
-#define kMost kMostFunctions
 #include "botw/world.cpp"
-#undef kMost
 #undef OnCalc
 #undef g_Calc
 #include "botw/actors.cpp"
@@ -32,10 +32,23 @@
 #undef g_Calc
 #include "botw/weather.cpp"
 #define Name ChestName
+#define NameOf ChestNameOf
 #define Tell TellChest
 #include "botw/chests.cpp"
 #undef Tell
+#undef NameOf
 #undef Name
+#define Tell TellNews
+#define g_At g_FlagAt
+#define g_Frame g_NewsFrame
+#define Same SameName
+#define StartsWith NewsStartsWith
+#include "botw/news.cpp"
+#undef StartsWith
+#undef Same
+#undef g_Frame
+#undef g_At
+#undef Tell
 
 // ---- the console ----
 static uint64_t g_Now = base::kTicksPerSecond;
@@ -683,6 +696,78 @@ static void WorldTest() {
     Check(versions == "1.8.2 1.0.0 ", "the versions a mod is made for");
 }
 
+static std::string g_News;
+static void (*g_SlotUsed)(botw::SlotUse, unsigned) = nullptr;
+void botw::OnSaveSlot(void (*f)(SlotUse, unsigned)) { g_SlotUsed = f; }
+static void NewsTest() {
+    using namespace botw;
+    const auto hear = [](const News& n) { g_News += std::to_string(static_cast<int>(n.what)) + n.name + "*" + std::to_string(n.count) + " "; };
+    const auto heard = [] { return std::exchange(g_News, ""); };
+    const auto play = [](std::map<std::string, int> save) { Load(std::move(save)); g_LinkIsThere = false; Frames(20); g_LinkIsThere = true; Frames(40); };
+    g_SlotUsed = nullptr;
+    OnNews(hear);
+    OnNews([](const News&) {});
+    g_SlotUsed(SlotUse::Load, 1);
+    Load({{"Clear_Dungeon001", 1}});                       // Link is still there, in the game before
+    Frames(60);
+    play({{"Clear_Dungeon001", 1}, {"KnightDoll_Finish", 1}});
+    Check(heard().empty(), "what a save already has is no news");
+    g_Written["Clear_Dungeon012"] = 1;
+    Frames(40);
+    Check(heard() == "1Dungeon012*1 ", "a shrine, once");
+    g_Written["KnightDoll_Finish"] = 0;
+    g_Written["GanonQuest_Finished"] = g_Written["Clear_RemainsWater"] = 1;
+    Frames(40);
+    const std::string both = heard();
+    Check(both.size() == 30 && both.find("2GanonQuest*1 ") != std::string::npos && both.find("4RemainsWater*1 ") != std::string::npos, "a quest and a beast");
+    g_Written["KnightDoll_Finish"] = 1;
+    Frames(40);
+    Check(heard() == "2KnightDoll*1 ", "a quest that can be done again");
+    g_SlotUsed(SlotUse::Load, 1);
+    play({{"Clear_Dungeon001", 1}, {"Clear_Dungeon033", 1}});
+    Check(heard().empty(), "neither is what another save has");
+    g_LinkIsThere = false;
+    Frames(20);
+    g_Written["Clear_Dungeon034"] = 1;
+    Frames(20);
+    g_LinkIsThere = true;
+    Frames(40);
+    Check(heard() == "1Dungeon034*1 ", "what happens while Link is away is told afterwards");
+
+    static int s_Got = 0;
+    ItemHook.original = [](uintptr_t, const Text*, int, const void*) { ++s_Got; };
+    MealHook.original = [](uintptr_t, const Text*) { ++s_Got; };
+    const Text arrows("NormalArrow"), sword("Weapon_Sword_001"), stew("Item_Cook_A_01"), none("");
+    OnItem(0, &arrows, 5, nullptr); OnItem(0, &sword, 300, nullptr); OnMeal(0, &stew); OnItem(0, &none, 1, nullptr); OnItem(0, nullptr, 1, nullptr);
+    Check(g_News.empty() && s_Got == 5, "the game goes on with every item");
+    Frame();
+    Check(heard() == "0NormalArrow*5 0Weapon_Sword_001*1 0Item_Cook_A_01*1 ", "items, in the order he got them, and how many");
+    for (int i = 0; i < 40; ++i) OnItem(0, &arrows, 1, nullptr);
+    Frame();
+    Check(std::count(g_News.begin(), g_News.end(), '*') == 32 && g_Lost == 0, "too many at once");
+    heard();
+
+    Check(IsBoss("Enemy_Lynel_Gold") && IsBoss("Enemy_SiteBoss_Bow_R") && IsBoss("Priest_Boss_Giant") && !IsBoss("Enemy_Golem_Little") &&
+          !IsBoss("Enemy_SiteBoss_Sword_AfterImage") && !IsBoss("Enemy_Bokoblin_Junior") && !IsBoss("Enemy_Giant_") && !IsBoss(""), "who is a boss");
+    static uint8_t boss[0x1000];
+    static uintptr_t table[0x200];
+    static const char* s_Name = "Enemy_Golem_Junior";
+    static int s_Life = 40;
+    Put(boss, 0, Address(table));
+    Put(boss, game::Actor_name, s_Name);
+    const auto life = +[](uintptr_t) { return &s_Life; };
+    memcpy(reinterpret_cast<uint8_t*>(table) + game::Actor_getLife, &life, 8);
+    OnBossGone(Address(boss));
+    Frame();
+    const bool alive = heard().empty();
+    s_Life = 0;
+    OnBossGone(Address(boss)); OnBossGone(Address(boss));
+    Frame();
+    OnBossGone(Address(boss));
+    Frame();
+    Check(alive && heard() == "3Enemy_Golem_Junior*1 ", "a boss is beaten once, and one that is only taken away isn't");
+}
+
 int main(int count, char** args) {
     game::g_Column = static_cast<game::Column>(count > 1 ? args[1][0] - '0' : 0);
     setvbuf(stdout, nullptr, _IONBF, 0);                   // so that what came before a crash can be read
@@ -696,6 +781,7 @@ int main(int count, char** args) {
     WeatherTest();
     ChestsTest();
     AskingTest();
+    NewsTest();
     PuppetsTest();
     DressedTest();
     PouchTest();
