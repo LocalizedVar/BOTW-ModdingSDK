@@ -41,13 +41,12 @@ public:
     // What was kept is at Data() afterwards, as long as nothing is saved or loaded.
     Kept Load(const char* path, uint32_t format) {
         Forget();
+        Remember(path);
         m_Size = 0;
         uint32_t n = 0;
         const SlotRead how = disk.Read(path, m_File, sizeof(m_File), n);
         if (how == SlotRead::Failed) {
-            unsigned i = 0;
-            for (; path[i] && i + 1 < sizeof(m_Unread); ++i) m_Unread[i] = path[i];
-            m_Unread[i] = 0;
+            Copy(m_Unread, path);
             return Kept::Unread;
         }
         if (how == SlotRead::Missing || !n) return Kept::None;
@@ -78,7 +77,12 @@ public:
         }
         if (m_Whole) return disk.Write(path, m_File, m_Whole);
         const uint32_t n = fill(m_File + sizeof(Head), kMostKept);
-        if (n > kMostKept) return false;
+        if (n > kMostKept) {
+            if (!Same(path, m_Path)) disk.Write(path, m_File, 0);          // as above: better none than those of another game
+            Remember(path);
+            return false;
+        }
+        Remember(path);
         m_Size = n;
         if (!n) return disk.Write(path, m_File, 0);
         const Head head{kMagic, format, n, Crc(format, n)};
@@ -86,7 +90,7 @@ public:
         return disk.Write(path, m_File, static_cast<uint32_t>(sizeof(head)) + n);
     }
     // Another game begins: what was kept belongs to the one before.
-    void Forget() { m_Whole = 0; m_Unread[0] = 0; }
+    void Forget() { m_Whole = 0; m_Unread[0] = m_Path[0] = 0; }
 
 private:
     struct Head { uint32_t magic, format, size, crc; };
@@ -101,9 +105,17 @@ private:
         return *a == *b;
     }
 
+    static void Copy(char (&to)[64], const char* path) {
+        unsigned i = 0;
+        for (; path[i] && i + 1 < sizeof(to); ++i) to[i] = path[i];
+        to[i] = 0;
+    }
+    void Remember(const char* path) { Copy(m_Path, path); }
+
     uint8_t m_File[sizeof(Head) + kMostKept] = {};
     uint32_t m_Size = 0, m_Format = 0;
     uint32_t m_Whole = 0;                                  // not 0: so many bytes of m_File are to be written back as they are
+    char m_Path[64] = {};                                  // the slot this game was loaded from or saved to last
     char m_Unread[64] = {};                                // the path of a file that couldn't be read
 };
 

@@ -113,6 +113,12 @@ static void FileTest() {
     Check(f.Save(kOne, 4, Bytes(std::string(kMostKept, 'x'))) && f.Load(kOne, 4) == Kept::Read && What(f).size() == kMostKept, "as much as there is room for");
     const std::string full = g_Slots[kOne];
     Check(!f.Save(kOne, 4, Bytes(std::string(kMostKept + 1, 'x'))) && g_Slots[kOne] == full, "and not a byte more");
+    f.Save(kTwo, 4, Bytes("another game"));
+    f.Load(kOne, 4);
+    const bool over = !f.Save(kTwo, 4, Bytes(std::string(kMostKept + 1, 'x'))) && g_Slots[kTwo].empty() && g_Slots[kOne] == full;
+    f.Save(kTwo, 4, Bytes("another game"));
+    f.Forget();
+    Check(over && !f.Save(kTwo, 4, Bytes(std::string(kMostKept + 1, 'x'))) && g_Slots[kTwo].empty(), "too much over another game: none is left of that one's");
     g_Slots[kOne] += "x";
     Check(f.Load(kOne, 4) == Kept::Unread && !f.Save(kOne, 4, Bytes("small")) && g_Slots[kOne] == full + "x", "one that is too long isn't touched");
 }
