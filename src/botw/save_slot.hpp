@@ -20,6 +20,17 @@ enum class Kept : uint8_t {
 };
 enum class SlotRead : uint8_t { Read, Missing, Failed };   // Failed: there is a file, or there may be one
 
+// Small letters, digits and _, at most 31 with the .sav at the end, and none of the game's own.
+inline bool IsFileOfAMod(const char* file) {
+    constexpr const char* kGames[] = {"game_data.sav", "caption.sav", "option.sav"};
+    unsigned n = 0;
+    for (; file && file[n] && file[n] != '.'; ++n)
+        if (n >= 27 || !((file[n] >= 'a' && file[n] <= 'z') || (file[n] >= '0' && file[n] <= '9') || file[n] == '_')) return false;
+    if (!n || strcmp(file + n, ".sav")) return false;
+    for (const char* game : kGames) if (!strcmp(file, game)) return false;
+    return strncmp(file, "trackblock", 10) != 0;           // the Hero's Path, in many files
+}
+
 inline constexpr uint32_t kMostKept = 16 * 1024;           // bytes, for one mod in one slot
 
 // Disk: SlotRead Read(path, to, most, size&), which fails for a file longer than `most`; bool Write(path, from, size), where size 0 only empties a file.

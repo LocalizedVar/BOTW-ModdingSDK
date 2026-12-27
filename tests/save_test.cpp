@@ -153,6 +153,10 @@ static void GameTest() {
     KeepInSave({"yours.sav", 1, PutYours, [](Kept how, uint32_t, const uint8_t* d, uint32_t n) { Got("yours", g_Yours, how, d, n); }});
     KeepInSave({"mine.sav", 1, PutYours, nullptr});
     Check(g_Count == 2, "two mods can't have the same file");
+    constexpr const char* kBad[] = {"game_data.sav", "caption.sav", "option.sav", "trackblock00.sav", "Mine.sav", "../mine.sav", "mine", ".sav", "mine.sav2",
+                                    "mi ne.sav", "", "a_name_that_is_a_bit_too_long.sav", nullptr};
+    for (const char* bad : kBad) KeepInSave({bad, 1, PutMine, nullptr});
+    Check(g_Count == 2 && IsFileOfAMod("a_name_that_is_just_fine_01.sav"), "nor one of the game's, or one with a name that won't do");
     OnSaveSlot([](SlotUse use, unsigned slot) { g_Heard += "NLST"[static_cast<int>(use)] + std::to_string(slot) + " "; });
     OpenHook.original = GameOpens;
 
@@ -194,6 +198,11 @@ static void GameTest() {
     OnCalc(nullptr);
     Open("save", "0/game_data.sav", 0);
     Check(early && Heard() == "L0 mine0 yours1 " && g_Mine == "begun", "once Link was there a load is a load");
+    KeepInSave({"no_functions.sav", 1, nullptr, nullptr});
+    Open("save", "0/game_data.sav", 1);
+    Open("save", "0/game_data.sav", 0);
+    NewGame();
+    Check(g_Count == 3 && !g_Slots.count("save:/0/no_functions.sav"), "a mod that only wants one of the two, or none, is fine");
 }
 
 int main(int count, char** args) {

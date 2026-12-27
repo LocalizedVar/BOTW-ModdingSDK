@@ -30,15 +30,15 @@ void Tell(SlotUse use, unsigned slot) {
         SlotFile<SlotDisk>& file = g_Files[i];
         if (use == SlotUse::New) {
             file.Forget();
-            d.got(Kept::None, d.format, nullptr, 0);
+            if (d.got) d.got(Kept::None, d.format, nullptr, 0);
         } else if (use == SlotUse::Load) {
             const Kept how = file.Load(PathOf(slot, d.file).s, d.format);
             const bool read = how == Kept::Read;
             base::Log("slot %u: %s %s", slot, d.file, read ? "read" : how == Kept::None ? "isn't there" : how == Kept::Newer ? "is newer than the mod" :
                       how == Kept::Damaged ? "is damaged" : "can't be read");
-            d.got(how, how == Kept::Read || how == Kept::Newer ? file.Format() : d.format, read ? file.Data() : nullptr, read ? file.Size() : 0);
+            if (d.got) d.got(how, how == Kept::Read || how == Kept::Newer ? file.Format() : d.format, read ? file.Data() : nullptr, read ? file.Size() : 0);
         } else if (use == SlotUse::Save) {
-            const bool ok = file.Save(PathOf(slot, d.file).s, d.format, d.put);
+            const bool ok = file.Save(PathOf(slot, d.file).s, d.format, [&](uint8_t* to, uint32_t most) { return d.put ? d.put(to, most) : 0; });
             base::Log("slot %u: %s %s", slot, d.file, ok ? "written" : "NOT written");
         }
     }
@@ -104,6 +104,7 @@ void Start() {
 }  // namespace
 
 void KeepInSave(const SaveData& data) {
+    if (!IsFileOfAMod(data.file)) { base::Log("KeepInSave: %s is no name for a file of a mod", data.file ? data.file : "null"); return; }
     Start();
     if (g_Count >= kMost) { base::Log("KeepInSave: no room for %s", data.file); return; }
     for (unsigned i = 0; i < g_Count; ++i) {
