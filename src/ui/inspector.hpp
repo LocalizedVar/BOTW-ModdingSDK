@@ -1,7 +1,7 @@
 #pragma once
 // For whoever writes a mod: what is around Link, with names, life and how far away, and which flags of the save have just changed. Of many with the
 // same name it shows the nearest and how many there are; what Link wears and flags that change all the time are left out.
-// D-Pad down and X show it and take it away again; the game goes on.
+// D-Pad down and Y show it and take it away again; the game goes on.
 //
 //   ui::Inspector g_Inspector;
 //   g_Inspector.Look();                        // in a function of botw::OnFrame

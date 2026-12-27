@@ -80,8 +80,11 @@ void Inspector::LookAround() {
 
 void Inspector::Look() {
     using base::pad::Button;
-    const bool held = base::pad::Held(Button::Down) && base::pad::Held(Button::X);
-    if (held && !m_Held) m_On = !m_On;
+    const bool held = base::pad::Held(Button::Down) && base::pad::Held(Button::Y);
+    if (held && !m_Held) {
+        m_On = !m_On;
+        base::pad::Hide(base::pad::Mask(Button::Y), 10);   // or he strikes
+    }
     m_Held = held;
     ++m_Frame;
     if (!botw::LinkActor()) return;

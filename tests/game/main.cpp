@@ -721,7 +721,7 @@ void Step() {
                 Say(botw::SetFlag("Clear_Dungeon119", !botw::GetFlag("Clear_Dungeon119")), "a shrine's flag");
             }
 #if MOD_DEV
-            if (s_Since < 10) base::pad::Pretend(s_Since > 2 && s_Since < 7 ? Mask(Button::Down) | Mask(Button::X) : 0, {});
+            if (s_Since < 10) base::pad::Pretend(s_Since > 2 && s_Since < 7 ? Mask(Button::Down) | Mask(Button::Y) : 0, {});
 #endif
             g_Thing.Update();
             const uintptr_t boss = g_Thing.Actor();
