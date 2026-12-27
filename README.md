@@ -9,7 +9,7 @@ and the build. A mod on top of it doesn't have to know where things are in the g
 |---|---|
 | `src/base` | The base. Knows nothing about any one mod |
 | `src/botw` | Calls into the game: a function for every frame, Link's place, which map, puppets (actors a mod steers), a second Link with clothes, weapons and pose (`link_twin.hpp`), chests, flags, giving items, all actors with their names, life, blows and what they leave behind (`actors.hpp`), where a place is in the picture, holding the game before the title |
-| `src/ui` | Menus: letters from the game's own font, rows, boxes, keyboard. Copied from the randomizer |
+| `src/ui` | Menus: letters from the game's own font, rows, boxes, keyboard |
 | `src/dev` | Steering by a file, for tests, only with `-DMOD_DEV=1` |
 | `targets/switch` | What is true for the game on the Switch, a column for each version: `game/addresses.hpp`, `game/layout.hpp` (inside the game's objects), `game/version.hpp` (how a version is recognized), `game/number.hpp` (the columns) |
 | `build_tools/sdk.py` | `build()` makes `subsdk9`, `release_name()` and `pack()` make the release |
@@ -39,8 +39,7 @@ A mod has a function `void ModMain()`, which runs before the game's own main fun
 
 -   Tried in the Eden emulator, in each of the five versions: drawing, buttons, holding the start, Link's place, look and pose, a place in the picture, giving items, puppets,
     a second Link, flags, chests (opened by Link, from afar, and asking first). Never on a console.
--   BOTW-Multiplayer and BOTW-Randomizer both build on it: after a change here, build and test both. Of the randomizer's `src/rando` nothing has moved here yet but `ui`,
-    of which it still has copies.
+-   BOTW-Multiplayer and BOTW-Randomizer both build on it: after a change here, build and test both. Of the randomizer's `src/rando` nothing has moved here yet but `ui`.
 -   There is no `main.npdm` in a mod: with one that asks for 36-bit addresses the game often stopped while starting. Version 1.0.0 needs those, so in Eden it sometimes
     stops there, also without a mod; start it again. Whoever updates a mod has to delete its old folder first, or the old file stays.
 -   Learned: a new actor needs a few frames, and one or two more after it is released until it runs; asking again meanwhile makes a crowd. The game waits for its saving thread at the

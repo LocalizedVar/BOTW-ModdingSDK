@@ -96,6 +96,27 @@ inline View SarcFile(const View& s, const char* name) {
     return {s.p, 0};
 }
 
+// Where the block (x, y) is in a picture laid out for the graphics chip: `row` bytes in a row of blocks, `size` bytes a block,
+// `tall` rows of eight on top of each other.
+inline uint32_t BlockAt(uint32_t x, uint32_t y, uint32_t row, uint32_t size, uint32_t tall) {
+    const uint32_t wide = (row + 63) / 64, xb = x * size, xi = xb % 64, yi = y % 8;
+    const uint32_t gob = y / 8 / tall * wide * tall + xb / 64 * tall + y / 8 % tall;
+    return gob * 512 + xi / 32 * 256 + yi / 2 * 64 + xi % 32 / 16 * 32 + yi % 2 * 16 + xi % 16;
+}
+// One of the 4 x 4 pixels of a BC4 block.
+inline uint8_t Bc4(const uint8_t* block, uint32_t pixel) {
+    const uint32_t a = block[0], b = block[1];
+    uint64_t v = 0;
+    for (int i = 0; i < 6; ++i) v |= static_cast<uint64_t>(block[2 + i]) << (8 * i);
+    const uint32_t c = static_cast<uint32_t>(v >> (3 * pixel)) & 7;
+    if (c == 0) return static_cast<uint8_t>(a);
+    if (c == 1) return static_cast<uint8_t>(b);
+    if (a > b) return static_cast<uint8_t>(((8 - c) * a + (c - 1) * b) / 7);
+    if (c == 6) return 0;
+    if (c == 7) return 255;
+    return static_cast<uint8_t>(((6 - c) * a + (c - 1) * b) / 5);
+}
+
 struct FontFile {
     View f;
     uint32_t cellW, cellH, cols, rows, sheetW, sheetH, layers, blockHeight, layerSize;
@@ -163,24 +184,8 @@ struct FontFile {
     uint8_t Sample(uint32_t layer, uint32_t x, uint32_t y) const {
         if (x >= sheetW || y >= sheetH) return 0;
         y = sheetH - 1 - y;
-        const uint32_t bx = x / 4, by = y / 4, xb = bx * 8;
-        const uint32_t gobs = ((sheetW / 4) * 8 + 63) / 64;
-        const uint32_t gob = ((by / 8) / blockHeight) * gobs * blockHeight + (xb / 64) * blockHeight + (by / 8) % blockHeight;
-        const uint32_t xi = xb % 64, yi = by % 8;
-        const uint64_t o = pixels + static_cast<uint64_t>(layer) * layerSize + gob * 512u + (xi / 32) * 256 +
-                           (yi / 2) * 64 + ((xi % 32) / 16) * 32 + (yi % 2) * 16 + xi % 16;
-        if (!f.Has(o, 8)) return 0;
-        const uint32_t a = f.p[o], b = f.p[o + 1];
-        const uint32_t bit = 3 * ((y % 4) * 4 + x % 4);
-        uint64_t v = 0;
-        for (int i = 0; i < 6; ++i) v |= static_cast<uint64_t>(f.p[o + 2 + i]) << (8 * i);
-        const uint32_t c = static_cast<uint32_t>(v >> bit) & 7;
-        if (c == 0) return static_cast<uint8_t>(a);
-        if (c == 1) return static_cast<uint8_t>(b);
-        if (a > b) return static_cast<uint8_t>(((8 - c) * a + (c - 1) * b) / 7);
-        if (c == 6) return 0;
-        if (c == 7) return 255;
-        return static_cast<uint8_t>(((6 - c) * a + (c - 1) * b) / 5);
+        const uint64_t o = pixels + static_cast<uint64_t>(layer) * layerSize + BlockAt(x / 4, y / 4, sheetW / 4 * 8, 8, blockHeight);
+        return f.Has(o, 8) ? Bc4(f.p + o, y % 4 * 4 + x % 4) : 0;
     }
 };
 

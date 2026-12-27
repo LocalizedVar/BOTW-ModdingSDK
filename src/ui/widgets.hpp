@@ -67,6 +67,11 @@ protected:
 
     // ---- keyboard ---------------------------------------------------------
 
+    // What was typed, without the spaces at its end.
+    const char* Typed() {
+        while (m_Field.n && m_Field.s[m_Field.n - 1] == ' ') m_Field.s[--m_Field.n] = '\0';
+        return m_Field.s;
+    }
     enum class KeyResult : uint8_t { Typing, Done, Cancel };
     static constexpr const char* kKeys[2][4] = {
         {"1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm-_."},
