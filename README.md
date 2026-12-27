@@ -68,12 +68,11 @@ Several small mods in one file, because only one `subsdk9` can run: `sdk.build_t
 -   Tried in the Eden emulator, in each of the five versions: drawing, buttons, holding the start, Link's place, look and pose, a place in the picture, giving items, puppets,
     a second Link, flags, chests (opened by Link, from afar, and asking first), hearts, rupees, the clock, the weather, stamps, sounds, taking Link near and far, the page of settings,
     data in the save (saved in the menu, loaded after Link has died), news of items, shrines and bosses, lines and questions, the inspector.
-    Never on a console. Several mods in one file: in 1.9.0 and 1.6.0. Not tried in the
-    game: news of quests and Divine Beasts, data in a save through a whole new game.
+    Never on a console. Several mods in one file: in 1.9.0 and 1.6.0. Not tried in the game: news of quests and Divine Beasts, data in a save through a whole new game.
 -   BOTW-Multiplayer and BOTW-Randomizer both build on it: after a change here, build and test both. Of the randomizer's `src/rando`, `ui`, `message_copies.hpp`
     and the rules for data in the save have moved here.
 -   There is no `main.npdm` in a mod: with one that asks for 36-bit addresses the game often stopped while starting. Version 1.0.0 needs those, so in Eden it sometimes
-    stops there, also without a mod; start it again. Whoever updates a mod has to delete its old folder first, or the old file stays.
+    stops there, also without a mod; start it again. A test that sees it only once or twice says nothing about the mod. Whoever updates a mod has to delete its old folder first, or the old file stays.
 -   Learned: a new actor needs a few frames, and one or two more after it is released until it runs; asking again meanwhile makes a crowd. The game waits for its saving thread at the
     start, so nothing that needs the screen may hold that thread: `botw::HoldStart` holds the game earlier. Pictures aren't shown there until the framework is told to (`Framework_showsPictures`).
 -   A thread that waits for another must really sleep, `Sleep(1)`, never `Sleep(0)`: the game's threads go before a mod's, so with 0 the other never gets to run, and the game stands
@@ -81,6 +80,7 @@ Several small mods in one file, because only one `subsdk9` can run: `sdk.build_t
 -   A box of `botw::Ask` borrows the game's conversation `Demo007_1`, which is always loaded. The event manager's own "an event is running" doesn't count conversations;
     `EventPlayer_handleEventSkip` is called every frame for any. The box leaves its answer in `var_DialogResult` as it closes.
 -   The released game has no names for its flags: `Flag<T>::getName` gives an empty text for all of them.
+-   Eden writes its log in blocks, so the last lines come late, or not at all when it is stopped from outside.
 -   `base::RedirectFiles` gives the game other files than it asks for, saves included.
 -   `botw::LinkTwin` is the game's Link of the inventory (`PauseMenuPlayer`) taken into the world. What that took: he and his clothes carry a flag that lets them move only while the
     menu is open; his clothes start invisible and never fade in unless told to (`ShowAtOnce`); when any one of these actors goes, the game forgets the menu's own Link.
