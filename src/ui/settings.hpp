@@ -27,8 +27,9 @@ struct Setting {
 };
 
 // The file: a line key=number for each. What isn't there, or makes no sense, stays as it is.
+// `old` is what the file has now: its lines with keys that aren't known here, such as those of a newer version of the mod, are kept.
 void ReadSettings(Setting* settings, unsigned count, const char* text, size_t size);
-unsigned WriteSettings(const Setting* settings, unsigned count, char* to, unsigned room);        // how long it is; 0: no room
+unsigned WriteSettings(const Setting* settings, unsigned count, char* to, unsigned room, const char* old = "", size_t oldSize = 0);   // how long; 0: no room
 
 class SettingsPage : public Widgets {
 public:
@@ -45,6 +46,8 @@ protected:
 
 private:
     void Change(int by);
+    bool Read();                                           // true once it is known what the file has, or that there is none
+    bool Save();
     void Draw(Canvas& c);
 
     const char* m_Title;
@@ -52,6 +55,7 @@ private:
     Setting* m_Settings;
     int m_Count, m_Row = 0, m_Top = 0;
     bool m_BothHeld = false, m_Read = false;
+    unsigned m_ReadAgain = 0;                              // in so many pictures
     std::atomic<bool> m_Open{false};
     std::atomic<Sfx> m_Heard{Sfx::None};
 };

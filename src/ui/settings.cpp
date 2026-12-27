@@ -6,61 +6,97 @@
 namespace ui {
 namespace {
 constexpr unsigned kMostText = 4096;
+char g_Old[kMostText], g_New[kMostText];                   // only the drawing thread uses them
+
+bool Has(const Setting& s, const char* line, size_t size) {        // the line is about this one
+    const size_t n = Len(s.key);
+    if (n >= size || line[n] != '=') return false;
+    for (size_t i = 0; i < n; ++i) if (line[i] != s.key[i]) return false;
+    return true;
+}
+
+// each(line, its size without the end) for all lines of a text.
+template <class F> void Lines(const char* text, size_t size, F each) {
+    for (size_t at = 0; at < size; ++at) {
+        const size_t line = at;
+        while (at < size && text[at] != '\n') ++at;
+        size_t end = at;
+        while (end > line && (text[end - 1] == '\r' || text[end - 1] == ' ')) --end;
+        each(text + line, end - line);
+    }
+}
 }  // namespace
 
 void ReadSettings(Setting* settings, unsigned count, const char* text, size_t size) {
-    for (size_t at = 0; at < size;) {
-        const size_t line = at;
-        while (at < size && text[at] != '\n') ++at;
-        const size_t end = at++;
+    Lines(text, size, [&](const char* line, size_t n) {
         for (unsigned i = 0; i < count; ++i) {
-            const size_t n = Len(settings[i].key);
-            if (line + n + 1 >= end || text[line + n] != '=') continue;
-            bool same = true;
-            for (size_t k = 0; k < n; ++k) same = same && text[line + k] == settings[i].key[k];
-            const unsigned v = static_cast<unsigned>(text[line + n + 1] - '0');
-            const bool whole = line + n + 2 == end || text[line + n + 2] == '\r' || text[line + n + 2] == ' ';
-            if (same && whole && v < settings[i].count) settings[i].value = static_cast<uint8_t>(v);
+            const size_t at = Len(settings[i].key) + 1;
+            if (n != at + 1 || !Has(settings[i], line, n)) continue;
+            const unsigned v = static_cast<unsigned>(line[at] - '0');
+            if (v < settings[i].count) settings[i].value = static_cast<uint8_t>(v);
         }
-    }
+    });
 }
 
-unsigned WriteSettings(const Setting* settings, unsigned count, char* to, unsigned room) {
+unsigned WriteSettings(const Setting* settings, unsigned count, char* to, unsigned room, const char* old, size_t oldSize) {
     unsigned n = 0;
+    bool fits = true;
+    const auto add = [&](const char* text, size_t size) {
+        fits = fits && n + size + 1 <= room;
+        for (size_t i = 0; fits && i < size; ++i) to[n++] = text[i];
+    };
     for (unsigned i = 0; i < count; ++i) {
-        const unsigned key = Len(settings[i].key);
-        if (n + key + 3 >= room) return 0;
-        for (unsigned k = 0; k < key; ++k) to[n++] = settings[i].key[k];
-        to[n++] = '=';
-        to[n++] = static_cast<char>('0' + settings[i].Get());
-        to[n++] = '\n';
+        const char value[] = {'=', static_cast<char>('0' + settings[i].Get()), '\n'};
+        add(settings[i].key, Len(settings[i].key));
+        add(value, sizeof(value));
     }
+    Lines(old, oldSize, [&](const char* line, size_t size) {
+        bool known = !size;
+        for (unsigned i = 0; i < count; ++i) known = known || Has(settings[i], line, size);
+        if (known) return;
+        add(line, size);
+        add("\n", 1);
+    });
+    if (!fits) return 0;
     to[n] = 0;
     return n;
 }
 
-void SettingsPage::Change(int by) {
-    Setting& s = m_Settings[m_Row];
-    s.value = static_cast<uint8_t>((static_cast<int>(s.Get()) + by + s.count) % s.count);
-    Play(Sfx::Decide);
-    static char s_Text[kMostText];
-    const unsigned n = WriteSettings(m_Settings, static_cast<unsigned>(m_Count), s_Text, sizeof(s_Text));
+bool SettingsPage::Read() {
+    size_t size = 0;
+    if (base::ReadWhole(m_File, g_Old, sizeof(g_Old), size)) ReadSettings(m_Settings, static_cast<unsigned>(m_Count), g_Old, size);
+    else if (!base::IsMissing(m_File)) return false;
+    return m_Read = true;
+}
+
+bool SettingsPage::Save() {
+    size_t size = 0;
+    // What can't be read is not replaced: everything the player chose may still be in it. Nor is one that is longer than we can keep.
+    if (!m_Read || (!base::ReadWhole(m_File, g_Old, sizeof(g_Old), size) && !base::IsMissing(m_File)) || size == sizeof(g_Old)) return false;
+    const unsigned n = WriteSettings(m_Settings, static_cast<unsigned>(m_Count), g_New, sizeof(g_New), g_Old, size);
     Str<128> folder;
     unsigned slash = 0;
     for (unsigned i = 0; m_File[i]; ++i) if (m_File[i] == '/') slash = i;
     for (unsigned i = 0; i < slash; ++i) folder.Ch(m_File[i]);
     base::MakeFolder(folder.s);
-    if (!n || !base::WriteWhole(m_File, s_Text, n)) Note("This couldn't be saved", true);
+    return n && base::WriteWhole(m_File, g_New, n);
+}
+
+void SettingsPage::Change(int by) {
+    Setting& s = m_Settings[m_Row];
+    const uint8_t to = static_cast<uint8_t>((static_cast<int>(s.Get()) + by + s.count) % s.count);
+    if (!m_Read) Read();                                   // so that the others are the player's when it is written
+    s.value = to;
+    Play(Sfx::Decide);
+    if (!Save()) Note("This couldn't be saved", true);
 }
 
 void SettingsPage::Tick(Canvas& c) {
     using base::pad::Button;
     if (!m_Read) {
         if (!base::GameFilesReady()) return;
-        m_Read = true;
-        static char s_Text[kMostText];
-        size_t size = 0;
-        if (base::ReadWhole(m_File, s_Text, sizeof(s_Text), size)) ReadSettings(m_Settings, static_cast<unsigned>(m_Count), s_Text, size);
+        if (m_ReadAgain) --m_ReadAgain;
+        else if (!Read()) m_ReadAgain = 120;
     }
     const bool both = base::pad::Held(Button::Down) && base::pad::Held(Button::A), pressed = both && !m_BothHeld;
     m_BothHeld = both;
