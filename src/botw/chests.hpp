@@ -14,7 +14,7 @@ enum class May : uint32_t {
     // It opens, but he gets nothing. The save isn't told: OpenChest() does that, or it is closed the next time.
     No,
 };
-void AskBeforeChests(May (*may)(const char* chest));
+void AskBeforeChests(May (*may)(const char* chest));        // it takes StartChests(), too. Null: no more questions
 
 // While Link() is true.
 bool ChestOpened(const char* chest);

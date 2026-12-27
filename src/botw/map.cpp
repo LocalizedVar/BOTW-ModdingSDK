@@ -1,5 +1,7 @@
 #include "map.hpp"
+#include <cstring>
 #include "base/hook.hpp"
+#include "base/log.hpp"
 #include "proc.hpp"
 #include "text.hpp"
 #include "world.hpp"
@@ -7,10 +9,6 @@
 namespace botw {
 namespace {
 
-bool Same(const char* a, const char* b) {
-    while (*a && *a == *b) ++a, ++b;
-    return *a == *b;
-}
 bool Sane(float v) { return v > -20000 && v < 20000; }
 
 // ---- stamps: where the game's menus are calculated, which is not the thread of the actors ----
@@ -44,14 +42,14 @@ constexpr const char* kSpot = "ModdingSDKSpot";
 float g_Spot[3] = {};
 base::Hook<bool(uintptr_t, const Text*, float*, void*, void*)> g_Position;
 bool OnPosition(uintptr_t scenes, const Text* name, float* out, void* resource, void* type) {
-    if (!name || !name->characters || !out || !Same(name->characters, kSpot)) return g_Position.original(scenes, name, out, resource, type);
+    if (!name || !name->characters || !out || strcmp(name->characters, kSpot)) return g_Position.original(scenes, name, out, resource, type);
     for (int i = 0; i < 3; ++i) { out[i] = g_Spot[i]; out[3 + i] = 0; }      // the place, and how it is turned
     return true;
 }
 // Version 1.6.0 finds the manager by itself.
 base::Hook<bool(const Text*, float*, void*, void*)> g_Position160;
 bool OnPosition160(const Text* name, float* out, void* resource, void* type) {
-    if (!name || !name->characters || !out || !Same(name->characters, kSpot)) return g_Position160.original(name, out, resource, type);
+    if (!name || !name->characters || !out || strcmp(name->characters, kSpot)) return g_Position160.original(name, out, resource, type);
     return OnPosition(0, name, out, resource, type);
 }
 
@@ -59,10 +57,18 @@ unsigned g_Hold = 0;                                       // frames he is still
 void Hold() {
     if (!g_Hold) return;
     Matrix at;
-    if (!Link(at)) return;
+    if (!Link(at)) { g_Hold = 0; return; }                 // a loading screen: when he is back it is another map, or another save
     --g_Hold;
     for (int i = 0; i < 3; ++i) at.m[i][3] = g_Spot[i];
     MoveLink(at);
+}
+
+bool Started() {
+    static bool s_Said = false;
+    if (g_Menus.original) return true;
+    if (!s_Said) base::Log("botw/map.hpp: StartMap() is missing in ModMain()");
+    s_Said = true;
+    return false;
 }
 
 }  // namespace
@@ -77,7 +83,7 @@ void StartMap() {
 }
 
 bool PutStamp(Stamp kind, float x, float y, float z) {
-    if (__atomic_load_n(&g_Stamped, __ATOMIC_ACQUIRE) == Stamped::OnItsWay || !Sane(x) || !Sane(y) || !Sane(z)) return false;
+    if (!Started() || __atomic_load_n(&g_Stamped, __ATOMIC_ACQUIRE) == Stamped::OnItsWay || !Sane(x) || !Sane(y) || !Sane(z)) return false;
     g_Stamp = {kind, {x, y, z}};
     __atomic_store_n(&g_Stamped, Stamped::OnItsWay, __ATOMIC_RELEASE);
     return true;
@@ -88,10 +94,10 @@ bool MayTravel() { return !base::Call<bool()>(game::isWarpProhibited)(); }
 
 bool Warp(float x, float y, float z) {
     Matrix at;
-    if (!Link(at) || !Sane(x) || !Sane(y) || !Sane(z)) return false;
+    if (!Started() || !Link(at) || !Sane(x) || !Sane(y) || !Sane(z)) return false;
     const float dx = x - at.X(), dy = y - at.Y(), dz = z - at.Z(), way = dx * dx + dy * dy + dz * dz;
     const bool isFar = way > 1000.0f * 1000.0f;
-    if (isFar && (!Same(MapType(), "MainField") || !(g_Position.original || g_Position160.original))) return false;
+    if (isFar && (strcmp(MapType(), "MainField") || !(g_Position.original || g_Position160.original))) return false;
     g_Spot[0] = x; g_Spot[1] = y; g_Spot[2] = z;
     if (!isFar) {
         g_Hold = way > 150.0f * 150.0f ? 90 : 20;

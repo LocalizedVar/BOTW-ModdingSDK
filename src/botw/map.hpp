@@ -4,7 +4,7 @@
 
 namespace botw {
 
-void StartMap();                                           // in ModMain(), any number of times
+void StartMap();                                           // in ModMain(), any number of times. PutStamp() and Warp() need it
 
 // The stamps a player can set. The numbers are the game's.
 enum class Stamp : int { Sword = 0x1b, Bow, Shield, Pot, Star, Chest, Skull, Leaf, Gem };

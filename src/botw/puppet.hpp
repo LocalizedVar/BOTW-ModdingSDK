@@ -24,14 +24,16 @@ public:
     void Move(const Matrix& to);
     void Play(const char* animation);                      // again only if it is another one. A name that stays valid
     void Remove();
-    void Leave();                                          // it is the game's from now on, for example something Link has taken
+    void Leave();                                          // it is the game's from now on, for example something Link has taken. Also while it is on its way
 
     uintptr_t Actor() const;                               // the game's own object, only if it is up and running
 
 private:
     ProcHandle m_Handle;
     ProcLink m_Link;
-    bool m_Asked = false, m_Unwanted = false;
+    enum class Then : uint8_t { Keep, Delete, Leave };
+    bool m_Asked = false;
+    Then m_Then = Then::Keep;                              // what happens with it once it is there
     const char* m_Playing = nullptr;
 };
 

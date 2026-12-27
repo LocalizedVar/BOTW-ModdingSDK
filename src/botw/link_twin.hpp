@@ -44,9 +44,11 @@ private:
     void Dress();
     void Arm(int i);
     void Undress();
+    void GiveBack();
     Puppet m_Body, m_Weapon[Look::kWeapons];
     uintptr_t m_Actor = 0;                                 // the one that is prepared; 0 none
     Look m_Look{}, m_Has{};                                // what he shall wear, and what was asked for last
+    char m_Asked[Look::kWeapons][Look::kName] = {};        // the names weapons are made by: they stay while the game makes them
     uintptr_t m_Shown[Look::kClothes] = {};
     bool m_Holds[Look::kWeapons] = {};
     uint32_t m_Wait[Look::kWeapons] = {};

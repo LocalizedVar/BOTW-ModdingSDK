@@ -1,4 +1,5 @@
 #include "items.hpp"
+#include <cstring>
 #include "proc.hpp"
 #include "text.hpp"
 
@@ -27,7 +28,7 @@ Gave GiveLink(const char* item) {
 
 int InPouch(const char* item) {
     const uintptr_t pouch = base::Variable<uintptr_t>(game::var_PauseMenuDataMgr);
-    if (!pouch) return 0;
+    if (!pouch || !item) return 0;
     const uintptr_t head = pouch + game::Pouch_list;
     const uint32_t at = Field<uint32_t>(pouch, game::Pouch_nodeAt);
     const auto mutex = reinterpret_cast<nn::os::MutexType*>(pouch + game::Pouch_lock + game::CriticalSection_mutex);
@@ -37,10 +38,7 @@ int InPouch(const char* item) {
     for (uintptr_t node = Field<uintptr_t>(head, 8); node && node != head && n < 1000; node = Field<uintptr_t>(node, 8), ++n) {
         const uintptr_t entry = node - at;
         const char* name = Field<const char*>(entry, game::PouchItem_name);
-        if (!name || !Field<uint8_t>(entry, game::PouchItem_there)) continue;
-        const char* s = item;
-        while (*s && *s == *name) { ++s; ++name; }
-        count += !*s && !*name;
+        count += name && Field<uint8_t>(entry, game::PouchItem_there) && !strcmp(name, item);
     }
     nn::os::UnlockMutex(mutex);
     return count;

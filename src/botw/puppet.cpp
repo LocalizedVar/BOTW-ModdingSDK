@@ -2,7 +2,6 @@
 #include "actors.hpp"
 #include <cstddef>
 #include "base/log.hpp"
-#include "text.hpp"
 
 namespace botw {
 namespace {
@@ -31,7 +30,7 @@ bool Puppet::Make(const char* actor, const Matrix& at) {
     if (!creator || !heaps) return false;
     StartsAt params(at);
     m_Handle = {};
-    m_Unwanted = false;
+    m_Then = Then::Keep;
     m_Playing = nullptr;
     constexpr void* kNotFromTheMap = nullptr;
     constexpr int kLane = 1;                               // which of the game's queues for loading makes it
@@ -53,7 +52,8 @@ void Puppet::Update() {
     m_Asked = false;
     const uintptr_t actor = base::Call<uintptr_t(ProcHandle*)>(game::BaseProcHandle_releaseAndWake)(&m_Handle);
     if (!actor) return;
-    if (m_Unwanted) { DeleteLater(actor); return; }
+    if (m_Then == Then::Delete) DeleteLater(actor);
+    if (m_Then != Then::Keep) return;
     base::Call<bool(ProcLink*, uintptr_t, bool)>(game::BaseProcLink_acquire)(&m_Link, actor, false);
 }
 
@@ -75,21 +75,20 @@ void Puppet::Move(const Matrix& to) {
 
 void Puppet::Play(const char* animation) {
     if (animation == m_Playing) return;
-    const uintptr_t a = Actor(), list = a ? Field<uintptr_t>(a, game::Actor_asList) : 0;
-    if (!list) return;
-    const Text name(animation);
-    constexpr float kUsualBlend = -1;                      // no time of our own for going from one animation to the next
-    base::Call<void(uintptr_t, const Text*, float)>(game::ASList_setASByName)(list, &name, kUsualBlend);
+    const uintptr_t a = Actor();
+    if (!a || !Field<uintptr_t>(a, game::Actor_asList)) return;
+    Animate(a, animation);
     m_Playing = animation;
 }
 
 void Puppet::Leave() {
+    if (m_Asked && m_Then == Then::Keep) m_Then = Then::Leave;
     m_Link.Reset();
     m_Playing = nullptr;
 }
 
 void Puppet::Remove() {
-    if (m_Asked) m_Unwanted = true;                        // it is deleted as soon as it is there
+    if (m_Asked && m_Then == Then::Keep) m_Then = Then::Delete;            // as soon as it is there
     if (const uintptr_t a = m_Link.Actor()) DeleteLater(a);
     Leave();
 }

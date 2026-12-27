@@ -63,7 +63,8 @@ void SineCosine(float a, float& s, float& c) {
 bool (*g_Wait)() = nullptr;
 // Asks the mod. The first time it wants to wait, its pictures get shown: both are things the game does itself a little later.
 bool Waits() {
-    if (!g_Wait()) return false;
+    const auto wait = g_Wait;
+    if (!wait || !wait()) return false;
     static bool s_Shown = false;
     if (s_Shown) return true;
     s_Shown = true;

@@ -2,6 +2,7 @@
 #include <atomic>
 #include "base/hook.hpp"
 #include "base/log.hpp"
+#include "base/system.hpp"
 #include "flags.hpp"
 #include "number_set.hpp"
 #include "proc.hpp"
@@ -61,7 +62,10 @@ bool TakeOurs(uint32_t key) {                              // chests run on seve
 }
 
 // Opened from afar, by Actor_hash: one that is here has to be told. Those elsewhere stay in it, so there is room for every chest of the game.
+// One may be from another save, in which that chest is still closed: the flag says so, but only some frames after it was set.
 NumberSet<4096> g_Theirs;
+std::atomic<uint64_t> g_LastTheirs{0};                     // when one was opened last
+bool FlagsAreRead() { return base::Ticks() - g_LastTheirs > base::kTicksPerSecond / 2; }
 
 base::Hook<void(uintptr_t, bool)> UsedHook;
 void OnUsed(uintptr_t actor, bool used) {
@@ -119,16 +123,19 @@ base::Hook<void(uintptr_t)> CalcHook;
 void OnCalc(uintptr_t ai) {
     uint8_t& touched = Field<uint8_t>(ai, game::TreasureBox_touched);
     const uintptr_t actor = Field<uintptr_t>(ai, game::TreasureBox_actor);
-    if (touched && g_May && g_Allowed != ai && Field<uint32_t>(actor, game::Actor_hash)) {
-        const May may = g_May(NameOf(actor).s);
+    const uint32_t hash = Field<uint32_t>(actor, game::Actor_hash);
+    // Link opens it himself: it is no longer to be changed, or what is in it might get lost halfway.
+    if (touched && g_Theirs.Has(hash) && FlagsAreRead() && !ChestOpened(NameOf(actor).s)) g_Theirs.Take(hash);
+    const auto ask = g_May;
+    if (touched && ask && g_Allowed != ai && hash) {
+        const May may = ask(NameOf(actor).s);
         if (may == May::Wait) return;
         if (may == May::No) { touched = 0; ChangeToOpened(ai); return; }
         g_Allowed = ai;
     }
     CalcHook.original(ai);
     if (g_Allowed == ai && !touched) g_Allowed = 0;
-    const uint32_t hash = Field<uint32_t>(Field<uintptr_t>(ai, game::TreasureBox_actor), game::Actor_hash);
-    if (g_Theirs.Take(hash)) ChangeToOpened(ai);
+    if (g_Theirs.Has(hash) && ChestOpened(NameOf(actor).s) && g_Theirs.Take(hash)) ChangeToOpened(ai);
     Tell(ai);
 }
 
@@ -151,6 +158,7 @@ void OpenChest(const char* chest) {
     SetFlag(chest, true);
     uint32_t hash = 0;
     for (const char* p = chest; *p; ++p) hash = *p >= '0' && *p <= '9' ? hash * 10 + static_cast<uint32_t>(*p - '0') : 0;
+    g_LastTheirs = base::Ticks();
     if (!g_Theirs.Add(hash)) base::Log("chest %s is open in the save, but may look closed until it is loaded again", chest);
 }
 

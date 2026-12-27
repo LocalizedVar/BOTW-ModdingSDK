@@ -13,28 +13,34 @@ bool (*g_MayRush)() = nullptr;
 bool (*g_MaySlow)() = nullptr;
 bool (*g_MayThink)(uintptr_t) = nullptr;
 
+void Tell(uintptr_t actor) { if (const auto f = g_Gone) f(actor); }
+template <class... A> bool Ask(bool (*const& may)(A...), A... what) {      // a mod that asks no more says null
+    const auto f = may;
+    return !f || f(what...);
+}
+
 // The game has two functions for it: this one for some of what is picked up, the other for the rest.
 base::Hook<void(uintptr_t)> TakenHook;
 void Taken(uintptr_t actor) {
-    g_Gone(actor);
+    Tell(actor);
     TakenHook.original(actor);
 }
 base::Hook<void(uintptr_t, int)> KilledHook;
 void Killed(uintptr_t actor, int type) {
-    g_Gone(actor);
+    Tell(actor);
     KilledHook.original(actor, type);
 }
-void TakenHere(base::Registers& r) { g_Gone(r.x(static_cast<unsigned>(r.which))); }     // which: the register with the actor
+void TakenHere(base::Registers& r) { Tell(r.x(static_cast<unsigned>(r.which))); }     // which: the register with the actor
 
 base::Hook<void(uintptr_t, uintptr_t, bool)> DropsHook;
 void Drops(uintptr_t manager, uintptr_t actor, bool what) {
-    if (g_MayDrop(actor)) DropsHook.original(manager, actor, what);
+    if (Ask(g_MayDrop, actor)) DropsHook.original(manager, actor, what);
 }
 
 // An enemy's attack sets a byte of Link; if he is dodging then, the rush begins.
 void ForgetRush(uintptr_t link) {
     uint8_t& asked = Field<uint8_t>(link, game::Player_flurryAsked);
-    if (asked && !g_MayRush()) asked = 0;
+    if (asked && !Ask(g_MayRush)) asked = 0;
 }
 base::Hook<void(uintptr_t)> RushHook;
 void Rush(uintptr_t link) {
@@ -44,12 +50,12 @@ void Rush(uintptr_t link) {
 void RushHere(base::Registers& r) { ForgetRush(r.x(19)); }
 
 base::Hook<bool(uintptr_t)> SlowHook;
-bool Slow(uintptr_t link) { return SlowHook.original(link) && g_MaySlow(); }
+bool Slow(uintptr_t link) { return SlowHook.original(link) && Ask(g_MaySlow); }
 
 base::Hook<void(uintptr_t)> ThinkHook;
 void Think(uintptr_t ai) {
     const uintptr_t actor = Field<uintptr_t>(ai, game::Ai_actor);
-    if (!actor || g_MayThink(actor)) ThinkHook.original(ai);
+    if (!actor || Ask(g_MayThink, actor)) ThinkHook.original(ai);
 }
 
 bool Asked(uint32_t question) {                            // a yes or no from Link's table of functions

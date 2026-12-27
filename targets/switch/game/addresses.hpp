@@ -213,7 +213,8 @@ inline constexpr Number slot_GetNpadStates_handheld{0x1d78670, 0x1c17670, 0x2c7f
 inline constexpr Number slot_GetNpadStates_joyDual{0x1d78650, 0x1c17650, 0x2c7f1d0, 0x22638e8}; // _ZN2nn3hid13GetNpadStatesEPNS0_16NpadJoyDualStateEiRKj
 inline constexpr Number slot_GetNpadStates_fullKey{0x1d78658, 0x1c17658, 0x2c7f1d8, 0x22638f0}; // _ZN2nn3hid13GetNpadStatesEPNS0_16NpadFullKeyStateEiRKj
 
-// Only the randomizer uses these. "for x": stands in for x in a version that hasn't got it
+// Only the randomizer uses these, but for TriggerParam_getS32 and _setS32 (flags.cpp) and TimeMgr_calc (clock.cpp).
+// "for x": stands in for x in a version that hasn't got it
 inline constexpr Number PlacementRequest_get{0x0b0fd20, 0x09fc810, kAbsent, 0x05cc904}; // (no name; only AutoPlacementMgr::doSpawn calls it)
 inline constexpr Number RootAi_getMapUnitParam_float{0x10c9c04, 0x0fb5e74, kAbsent, 0x0bf4980}; // ai::RootAi::getMapUnitParam<float>
 inline constexpr Number PauseMenuDataMgr_unequipAll{kAbsent, kAbsent, kAbsent, 0x08a95fc}; // for takeArmorOff: of a kind of item

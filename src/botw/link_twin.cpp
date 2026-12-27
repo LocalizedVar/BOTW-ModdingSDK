@@ -1,11 +1,12 @@
 #include "link_twin.hpp"
+#include <cstring>
 #include "base/hook.hpp"
 
 namespace botw {
 namespace {
 
 constexpr unsigned kMost = 32;
-LinkTwin* g_Twins[kMost];                                  // all that were ever made
+LinkTwin* g_Twins[kMost];                                  // all that are there, or on their way
 
 struct Factors { float x, y, z; };
 
@@ -42,7 +43,7 @@ void ShowAtOnce(uintptr_t actor) {
 }
 
 template <size_t N> void Copy(char (&to)[N], const char* from) { size_t i = 0; for (; from && from[i] && i + 1 < N; ++i) to[i] = from[i]; to[i] = 0; }
-bool Equal(const char* a, const char* b) { for (; *a && *a == *b; ++a, ++b) {} return *a == *b; }
+bool Equal(const char* a, const char* b) { return !strcmp(a, b); }
 
 }  // namespace
 
@@ -199,7 +200,16 @@ bool LinkTwin::Make(const Matrix& at) {
     *place = this;
     m_At = at;
     m_Posed = false;
-    return m_Body.Make("PauseMenuPlayer", at);
+    const bool made = m_Body.Make("PauseMenuPlayer", at);
+    if (!made) GiveBack();
+    return made;
+}
+
+// His place, once nothing of him is there any more: the hooks have to know him until then.
+void LinkTwin::GiveBack() {
+    bool any = m_Actor || m_Body.Here() || m_Body.OnItsWay();
+    for (const Puppet& w : m_Weapon) any = any || w.Here() || w.OnItsWay();
+    for (LinkTwin*& t : g_Twins) if (!any && t == this) t = nullptr;
 }
 
 void LinkTwin::Update() {
@@ -207,7 +217,7 @@ void LinkTwin::Update() {
     for (Puppet& w : m_Weapon) w.Update();
     const uintptr_t actor = m_Body.Actor();
     if (m_Actor && actor != m_Actor) Undress();            // the game has taken him away
-    if (!actor) return;
+    if (!actor) { GiveBack(); return; }
     if (!m_Actor) {
         m_Actor = actor;
         TwinHooks::GiveTable(actor);
@@ -268,8 +278,8 @@ void LinkTwin::Arm(int i) {
         m_Holds[i] = false;
         if (m_Weapon[i].OnItsWay()) return;
         if (m_Wait[i]) { --m_Wait[i]; return; }
-        // Named by what it is asked for with, so that the name stays while it is made. If it can't be had, not again at once.
-        m_Weapon[i].Make(m_Has.weapon[i], m_At);
+        Copy(m_Asked[i], m_Has.weapon[i]);                 // nothing is being made by that name now
+        m_Weapon[i].Make(m_Asked[i], m_At);                // if it can't be had, not again at once
         m_Wait[i] = 120;
         return;
     }

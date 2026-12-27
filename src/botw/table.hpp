@@ -1,17 +1,12 @@
 #pragma once
 // Reads the game's table of actors: a binary YAML file (little endian, version 2) in memory. No game is needed here.
 #include <cstdint>
+#include <cstring>
+#include "base/crc32.hpp"
 
 namespace botw::table {
 
-inline uint32_t Crc32(const char* s) {
-    uint32_t c = ~0u;
-    for (; *s; ++s) {
-        c ^= static_cast<uint8_t>(*s);
-        for (int i = 0; i < 8; ++i) c = c >> 1 ^ (c & 1 ? 0xEDB88320u : 0);
-    }
-    return ~c;
-}
+inline uint32_t Crc32(const char* s) { return base::Crc32(reinterpret_cast<const uint8_t*>(s), static_cast<uint32_t>(strlen(s))); }
 
 inline int Find(const uint32_t* sorted, int count, uint32_t want) {       // -1: not there
     int low = 0, high = sorted ? count : 0;
@@ -39,9 +34,7 @@ inline int Int(const uint8_t* file, uint32_t place, const char* key, int otherwi
     for (uint32_t i = 0; i < count; ++i) {
         const uint8_t* const entry = file + place + 4 + 8 * i;             // which key (3 bytes), type, value
         const char* name = reinterpret_cast<const char*>(keys + U32(keys + 4 + 4 * (U32(entry) & 0xffffff)));
-        const char* k = key;
-        while (*k && *k == *name) ++k, ++name;
-        if (*k || *name) continue;
+        if (strcmp(key, name)) continue;
         return entry[3] == kInt || entry[3] == kUnsigned ? static_cast<int>(U32(entry + 4)) : otherwise;
     }
     return otherwise;

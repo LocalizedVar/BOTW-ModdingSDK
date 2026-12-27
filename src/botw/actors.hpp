@@ -38,7 +38,7 @@ void Animate(uintptr_t actor, const char* animation);
 bool RemoveActor(uintptr_t actor);                         // at once: no smoke, and nothing is left behind. False if it is going already
 void KillActor(uintptr_t actor);                          // an enemy dies at once, with its smoke and what it leaves behind
 bool HurtLink(int quarters, bool falls);                   // as an enemy's blow does. False while he isn't there
-// All false while he isn't there. Drawing a bow counts as an attack, too.
+// All false while he isn't there, and without StartWorld() in ModMain(). Drawing a bow counts as an attack, too.
 bool LinkAttacks();
 bool LinkSpins();                                          // in the middle of a spin attack
 bool LinkGuards();
@@ -46,7 +46,7 @@ bool LinkGuards();
 // A number from the game's table of actors: ItemValue("Weapon_Sword_001", "attackPower"), "armorDefenceAddLevel", "itemBuyingPrice", ...
 int ItemValue(const char* actor, const char* what, int otherwise = 0);
 
-// In ModMain(). Called on any of the game's threads.
+// In ModMain(); later with another function, or null for none any more. Called on any of the game's threads.
 // It is about to go: picked up, killed, broken, or removed by RemoveActor(). Not one that is only too far away. Can be called twice for the same.
 void OnGone(void (*gone)(uintptr_t actor));
 void AskBeforeDrops(bool (*may)(uintptr_t actor));         // no: what it would leave behind doesn't appear

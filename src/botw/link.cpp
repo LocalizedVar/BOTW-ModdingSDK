@@ -9,8 +9,45 @@ namespace {
 constexpr int kMostRupees = 999999;
 constexpr const char* kRupees = "CurrentRupee";
 
-// A number in the save can only be read some frames after it was set. Meanwhile this is what Link has.
-struct { int rupees = 0; uint64_t until = 0; } g_Set;
+// A number in the save can only be read some frames after it was set. These are the ones that can't be read yet, the oldest first.
+constexpr unsigned kMost = 64;
+struct {
+    int set[kMost];
+    unsigned count = 0;
+    int seen = 0;                                          // what the save said last
+    uint64_t until = 0;                                    // when to give up waiting: the save was locked, or it is another one
+
+    void Forget(unsigned n) {
+        count -= n;
+        for (unsigned i = 0; i < count; ++i) set[i] = set[i + n];
+    }
+    void Wait() { until = base::Ticks() + base::kTicksPerSecond / 5; }
+    void Set(int rupees) {
+        if (!count) Wait();
+        if (count == kMost) Forget(1);
+        set[count++] = rupees;
+        SetNumber(kRupees, rupees);
+    }
+    int Get() {
+        const int now = GetNumber(kRupees);
+        if (count && base::Ticks() >= until) count = 0;
+        if (!count) return seen = now;
+        const int last = set[count - 1];
+        if (now == seen) return last;
+        const int change = now - seen;
+        seen = now;
+        Wait();
+        for (unsigned i = 0; i < count; ++i) {
+            if (set[i] != now) continue;
+            Forget(i + 1);
+            return last;
+        }
+        // Not one of ours: the game has given or taken some meanwhile. Both shall count. (Which came first can't be seen: right up to one of our steps.)
+        const int both = last + change;
+        Set(both < 0 ? 0 : both > kMostRupees ? kMostRupees : both);
+        return set[count - 1];
+    }
+} g_Rupees;
 
 }  // namespace
 
@@ -46,16 +83,13 @@ bool SetMostHearts(int quarters) {
     return true;
 }
 
-int Rupees() { return base::Ticks() < g_Set.until ? g_Set.rupees : GetNumber(kRupees); }
+int Rupees() { return g_Rupees.Get(); }
 
 bool AddRupees(int by) {
     if (!LinkActor()) return false;
-    const int had = Rupees();
-    if (by < 0 && had < -by) return false;
-    const int now = by > kMostRupees - had ? kMostRupees : had + by;
-    SetNumber(kRupees, now);
-    g_Set.rupees = now;
-    g_Set.until = base::Ticks() + base::kTicksPerSecond / 5;
+    const int64_t now = static_cast<int64_t>(Rupees()) + by;
+    if (by < 0 && now < 0) return false;
+    g_Rupees.Set(now > kMostRupees ? kMostRupees : static_cast<int>(now));
     return true;
 }
 

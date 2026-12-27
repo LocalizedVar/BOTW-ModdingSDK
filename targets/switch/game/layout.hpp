@@ -8,6 +8,8 @@ namespace game {
 inline constexpr Number kSlotsAreDirect{kAbsent, kAbsent, 1, kAbsent};         // slot_GraphicsNvn, _InfoData, ..Vtable are the thing itself: base::Slot()
 inline constexpr Number kManyPadStates{1, 1, 1, kAbsent};                      // GetNpadStates(states, count, id), else GetNpadState(state, id)
 
+inline constexpr uint32_t Actor_name = 0x10;               // const char*
+inline constexpr uint32_t Actor_hash = 0x640;              // which object of the map it is
 inline constexpr uint32_t Actor_matrix = 0x398;            // 3 rows of 4 floats; the place is their last column
 inline constexpr uint32_t Actor_asList = 0x560;            // its animations; null if it has none
 inline constexpr uint32_t BaseProc_state = 0x64;           // one byte, see kStateCalc
@@ -43,10 +45,8 @@ inline constexpr uint32_t GdtManager_busy = 0x32;          // counted from GdtMa
 inline constexpr uint32_t Actor_model = 0x4e0;
 inline constexpr uint32_t Actor_flags = 0x518;
 inline constexpr uint32_t Actor_onlyInMenu = 0x200;        // of the flags: it only moves and shows while the inventory is open
-inline constexpr uint32_t Actor_name = 0x10;               // const char*
 inline constexpr uint32_t Actor_params = 0x570;            // its general parameters are at +0xa8 of that
 inline constexpr uint32_t Actor_scale = 0x418;             // 3 floats
-inline constexpr uint32_t Actor_hash = 0x640;              // which object of the map it is
 inline constexpr uint32_t Actor_isGoing = 0x694;           // int, 0: it isn't
 inline constexpr uint32_t Actor_opacity = 0x4ec, Actor_fade = 0x4f8, Actor_noFade = 0x68e, Actor_shown = 0x68b;       // 2 floats, 2 bytes
 inline constexpr Number Actor_getWeapons{0x310, 0x310, 0x310, 0x308};          // from here on: places in the actor's table of functions

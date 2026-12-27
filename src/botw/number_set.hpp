@@ -25,6 +25,15 @@ public:
         if (room) room->store(number, std::memory_order_release);
         return room != nullptr;
     }
+    bool Has(uint32_t number) const {
+        if (number == kFree || number == kTaken) return false;
+        for (unsigned i = 0; i < kPlaces; ++i) {
+            const uint32_t there = m_At[(Start(number) + i) % kPlaces].load(std::memory_order_acquire);
+            if (there == kFree) return false;
+            if (there == number) return true;
+        }
+        return false;
+    }
     bool Take(uint32_t number) {                           // true for one caller only, and it is gone
         if (number == kFree || number == kTaken) return false;
         for (unsigned i = 0; i < kPlaces; ++i) {
