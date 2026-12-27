@@ -253,6 +253,7 @@ bool TalkStep() {
 }
 
 bool g_LetHimBeHurt = false;
+bool g_MayDie = true;
 bool g_Waited = false;                                      // botw::OnWait
 void Step() {
     const bool there = botw::Link(g_At);
@@ -466,7 +467,15 @@ void Step() {
                 botw::HurtLink(2, false);
             }
             if (g_Frames < 120) return;
-            Say(*botw::LifeOf(botw::LinkActor()) == s_Before - 2, "a blow takes half a heart");
+            if (g_Frames == 120) {
+                Say(*botw::LifeOf(botw::LinkActor()) == s_Before - 2, "a blow takes half a heart");
+                g_MayDie = false;
+                botw::HurtLink(400, false);
+            }
+            if (g_Frames < 200) return;
+            Say(botw::Hearts() == 1 && !Equal(botw::AnimationOf(botw::LinkActor()), "Dead"), "he doesn't die if a mod says no");
+            botw::SetHearts(s_Before);
+            g_MayDie = true;
             g_LetHimBeHurt = false;
             return Next();
         }
@@ -585,6 +594,7 @@ void Step() {
                 Say(botw::SetFlag(chest, true) && botw::SetFlag(chest, true) && botw::SetFlag(chest, false) && botw::SetFlag("IsGet_PlayerStole2", true) &&
                     !botw::SetFlag("IsGet_PlayerStole2", false) && !botw::SetFlag("NoSuchFlag", true) && !botw::SetNumber("NoSuchNumber", 1),
                     "whether a flag was set");
+                Say(!botw::SetFlag("MapTower_07", true) && botw::ForceFlag("MapTower_07", true), "a flag of the game's own takes force");
                 s_Rupees = botw::Rupees();
                 Say(botw::AddRupees(120) && botw::AddRupees(-20) && botw::Rupees() == s_Rupees + 100 && !botw::AddRupees(-s_Rupees - 101),
                     "rupees come and go at once, but not more than he has");
@@ -799,6 +809,7 @@ void ModMain() {
         botw::StartMap();
     }
     botw::AskBeforeChests(MayOpen);
+    botw::AskBeforeDying([] { return g_MayDie; });
     const auto gone = [](uintptr_t actor) {
         base::Log("gone: %s", botw::NameOf(actor));
         g_GoneApples += actor == g_Apple;

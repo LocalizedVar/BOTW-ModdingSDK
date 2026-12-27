@@ -47,18 +47,21 @@ bool GetFlag(const char* name) {
     return set && base::Call<bool(uintptr_t, bool*, const Text*, bool)>(game::TriggerParam_getBool)(set, &value, &key, false) && value;
 }
 
-bool SetFlag(const char* name, bool value) {
+static bool SetFlag(const char* name, bool value, bool force) {
     const Text key(name);
-    if (game::Has(game::setBoolByKey)) return base::Call<bool(bool, const Text*, bool)>(game::setBoolByKey)(value, &key, false);
+    if (game::Has(game::setBoolByKey)) return base::Call<bool(bool, const Text*, bool)>(game::setBoolByKey)(value, &key, force);
     const Manager m;
     if (!m.at || m.Locked()) return false;
+    const bool checked = m.Checked() && !force;
     bool ok = true;
     for (unsigned n = 0; n < m.Sets(); ++n) {
         const uintptr_t set = m.Set(n);
-        ok = set && base::Call<bool(uintptr_t, bool, const Text*, bool, bool)>(game::TriggerParam_setBool)(set, value, &key, m.Checked(), false) && ok;
+        ok = set && base::Call<bool(uintptr_t, bool, const Text*, bool, bool)>(game::TriggerParam_setBool)(set, value, &key, checked, false) && ok;
     }
     return ok;
 }
+bool SetFlag(const char* name, bool value) { return SetFlag(name, value, false); }
+bool ForceFlag(const char* name, bool value) { return SetFlag(name, value, true); }
 
 int GetNumber(const char* name) {
     const Text key(name);

@@ -94,6 +94,8 @@ inline constexpr uint32_t Actor_getLife = 0x2b8, Actor_kill = 0x1b0;
 inline constexpr Number Actor_getDamageMgr{0x3f8, 0x3f8, 0x3f8, 0x3f0};
 inline constexpr Number Player_isAttackActive{0x460, 0x460, 0x460, 0x448}, Player_isGuard{0x530, 0x530, 0x530, 0x518};
 inline constexpr uint32_t DamageMgr_addDamage = 0x178;
+// Whether Mipha's Grace, or a fairy he carries, brings him back.
+inline constexpr Number Player_hasGrace{2680, 2680, 2672, 2576}, Player_hasFairy{2896, 2896, 2888, 2752};
 
 // gdt::TriggerParam: how many yes-or-no flags and whole numbers there are, and where, each list in the order of their hashes. Flag_: in its table
 inline constexpr uint32_t TriggerParam_bools = 0x8, TriggerParam_boolList = 0x10, TriggerParam_numbers = 0x18, TriggerParam_numberList = 0x20;

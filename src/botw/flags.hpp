@@ -9,6 +9,7 @@ bool GetFlag(const char* name);                            // false, too, if the
 // Reads as set only a few frames later. False: it wasn't set. There is none, the game has them locked just now,
 // or it can't be taken back, as with "IsGet_PlayerStole2".
 bool SetFlag(const char* name, bool value);
+bool ForceFlag(const char* name, bool value);              // likewise, but also one that only the game itself sets, such as "MapTower_07"
 int GetNumber(const char* name);                           // "CurrentRupee", "MaxHartValue", ...; 0, too, if there is none
 bool SetNumber(const char* name, int value);               // likewise
 

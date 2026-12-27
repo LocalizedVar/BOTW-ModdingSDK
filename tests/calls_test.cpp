@@ -121,7 +121,9 @@ static void Begin() {
         *to = g_Save[name->characters] != 0;
         return true;
     });
-    Function(game::setBoolByKey, +[](bool v, const botw::Text* name, bool) { return Write(name, v); });
+    // Some flags may only be set by the game itself, unless it is forced.
+    static const auto may = +[](const botw::Text* name, bool force) { return force || strncmp(name->characters, "MapTower_", 9) != 0; };
+    Function(game::setBoolByKey, +[](bool v, const botw::Text* name, bool force) { return may(name, force) && Write(name, v); });
     Function(game::TriggerParam_getS32, +[](uintptr_t set, int* to, const botw::Text* name, bool checked) {
         if (set != kSet || checked) return false;
         *to = g_Save[name->characters];
@@ -131,9 +133,11 @@ static void Begin() {
     Put(g_Memory, game::var_GdtManager, Address(g_Flags));
     Put(g_Flags, game::GdtManager_sets, Address(&s_Other));
     Put(g_Flags, game::GdtManager_sets + 8, Address(&s_Set));
-    if (game::Has(game::GdtManager_how)) g_Flags[game::GdtManager_how + 1] = 1;
+    if (game::Has(game::GdtManager_how)) g_Flags[game::GdtManager_how] = g_Flags[game::GdtManager_how + 1] = 1;
     Function(game::setS32ByKey, +[](int v, const botw::Text* name, bool) { return Write(name, v); });
-    Function(game::TriggerParam_setBool, +[](uintptr_t set, bool v, const botw::Text* name, bool, bool) { return set == kOther || Write(name, v); });
+    Function(game::TriggerParam_setBool, +[](uintptr_t set, bool v, const botw::Text* name, bool checked, bool) {
+        return may(name, !checked) && (set == kOther || Write(name, v));
+    });
     Function(game::TriggerParam_setS32, +[](uintptr_t set, int v, const botw::Text* name, bool) { return set == kOther || Write(name, v); });
     Function(game::Player_setMtx, +[](uintptr_t, const botw::Matrix* to, bool, bool) { g_Moved = *to; ++g_Moves; });
     Put(g_Player, 0, Address(g_Table));
@@ -200,7 +204,10 @@ static void LockedTest() {
     Check(!SetNumber("CurrentRupee", 3) && !SetFlag("A", true) && !AddRupees(50) && Rupees() == 110 && !OpenChest("MainField_TBox_Field_Stone_1"),
           "while the flags are locked nobody gets a yes");
     if (!game::Has(game::PlayerInfo_setMaxHeartValue)) Check(!SetMostHearts(24) && MostHearts() == most, "... nor another heart");
+    Check(!ForceFlag("MapTower_07", true), "... not by force either");
     Lock(false);
+    Check(!SetFlag("MapTower_07", true) && !g_Written["MapTower_07"] && ForceFlag("MapTower_07", true) && g_Written["MapTower_07"] == 1,
+          "a flag of the game's own takes force");
     Frames(20);
     Check(Rupees() == 110 && AddRupees(50) && Rupees() == 160 && OpenChest("MainField_TBox_Field_Stone_1"), "and afterwards it works");
 }

@@ -11,7 +11,7 @@ namespace {
 using base::AllSay;
 base::List<void (*)(uintptr_t)> g_Gone;
 base::List<bool (*)(uintptr_t)> g_MayDrop, g_MayThink;
-base::List<bool (*)()> g_MayRush, g_MaySlow;
+base::List<bool (*)()> g_MayRush, g_MaySlow, g_MayDie;
 
 void Tell(uintptr_t actor) { for (const auto f : g_Gone) f(actor); }
 
@@ -48,15 +48,23 @@ void RushHere(base::Registers& r) { ForgetRush(r.x(19)); }
 base::Hook<bool(uintptr_t)> SlowHook;
 bool Slow(uintptr_t link) { return SlowHook.original(link) && AllSay(g_MaySlow); }
 
+bool Asked(uint32_t question) {                            // a yes or no from Link's table of functions
+    const uintptr_t link = LinkActor();
+    return link && Method<bool(uintptr_t)>(link, question)(link);
+}
+
+base::Hook<bool(uintptr_t, int*)> DamageHook;
+bool Damage(uintptr_t manager, int* life) {
+    const int before = *life;
+    const bool did = DamageHook.original(manager, life);
+    if (before > 0 && *life <= 0 && LinkActor() && !Asked(game::Player_hasGrace) && !Asked(game::Player_hasFairy) && !AllSay(g_MayDie)) *life = 1;
+    return did;
+}
+
 base::Hook<void(uintptr_t)> ThinkHook;
 void Think(uintptr_t ai) {
     const uintptr_t actor = Field<uintptr_t>(ai, game::Ai_actor);
     if (!actor || AllSay(g_MayThink, actor)) ThinkHook.original(ai);
-}
-
-bool Asked(uint32_t question) {                            // a yes or no from Link's table of functions
-    const uintptr_t link = LinkActor();
-    return link && Method<bool(uintptr_t)>(link, question)(link);
 }
 
 }  // namespace
@@ -149,6 +157,11 @@ void AskBeforeDrops(bool (*may)(uintptr_t)) {
 void AskBeforeFlurryRush(bool (*may)()) {
     g_MayRush.Add(may);
     if (!RushHook.Set(game::Player_checkStartFlurryRush, Rush)) base::WatchPlace(game::place_flurryAsked, RushHere);
+}
+
+void AskBeforeDying(bool (*may)()) {
+    g_MayDie.Add(may);
+    DamageHook.Set(game::PlayerDamageMgr_applyDamage, Damage);
 }
 
 void AskBeforeBowTime(bool (*may)()) {

@@ -42,6 +42,7 @@ inline constexpr Number EventPlayer_handleEventSkip{0x0d0a244, 0x0bf6fb4, 0x0f9f
 inline constexpr Number isPlayerActionButtonHold{0x0d16f0c, 0x0c03c7c, kAbsent, 0x0812fbc};
 inline constexpr Number isPlayerActionButtonTrig{0x0d16f74, 0x0c03ce4, kAbsent, 0x0813030};
 inline constexpr Number isWarpProhibited{0x0d394c0, 0x0c26220, 0x104ca50, 0x0841fbc};
+inline constexpr Number PlayerDamageMgr_applyDamage{0x0cc4c3c, 0x0bb175c, 0x0f1c180, 0x07abec8}; // (manager, int* life): takes off what the blows of a frame do
 inline constexpr Number setS32ByKey{0x0d39ae0, 0x0c26840, kAbsent, 0x0842be4};
 inline constexpr Number setBoolByKey{0x0d39ba0, 0x0c26900, kAbsent, 0x0842cfc};
 inline constexpr Number TriggerParam_getBool{0x11375ec, 0x102385c, 0x163a2b0, 0x0c62898}; // gdt::TriggerParam: (set, bool* out, name, checked)

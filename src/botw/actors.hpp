@@ -52,6 +52,8 @@ void OnGone(void (*gone)(uintptr_t actor));
 void AskBeforeDrops(bool (*may)(uintptr_t actor));         // no: what it would leave behind doesn't appear
 void AskBeforeFlurryRush(bool (*may)());
 void AskBeforeBowTime(bool (*may)());                      // the slow time when Link draws his bow in the air
+// When a blow, a fall or the like takes his last heart, and neither a fairy nor Mipha's Grace would bring him back. No: a quarter of a heart stays.
+void AskBeforeDying(bool (*may)());
 void AskBeforeThinking(bool (*may)(uintptr_t actor));      // every frame for every enemy and animal. No: it does nothing by itself
 
 }  // namespace botw
