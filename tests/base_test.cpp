@@ -109,6 +109,12 @@ static void Texts() {
     ok &= Is("    3.14|3.14    |00003.14", "%8.2f|%-8.2f|%08.2f", 3.14159, 3.14159, 3.14159);
     ok &= Is("? ?", "%f %f", 1e30, static_cast<double>(NAN));
     Check(ok, "numbers with a point");
+    ok = Is("5|7", "%hu|%u", 5, 7);
+    ok &= Is("5 text", "%hhu %s", 5, "text");
+    ok &= Is("+5|7| 5|-5", "%+d|%d|% d|%+d", 5, 7, 5, -5);
+    ok &= Is("0005|ff|  007|+1.5", "%.4d|%#x|%5.3u|%+.1f", 5, 255, 7, 1.5);
+    ok &= Is("5|%g|%d", "%d|%g|%d", 5, 1.5, 9);
+    Check(ok, "what else printf knows; after what isn't known nothing is read any more");
     char eight[9] = "########";
     Check(FormatShort(eight, 8, "%s", "0123456789") == 7 && !strcmp(eight, "0123456"), "a line that is too long is cut off");
 }

@@ -20,8 +20,7 @@ void Read(base::screen::Size) {
     static unsigned s_Pictures = 0;
     if (++s_Pictures % 2) return;
     if (s_Pictures == 240) base::Log("frame 240");
-    // Eden keeps the end of its log to itself until there is more.
-    if (s_Pictures % 10 == 0) base::Log("FILL %s", ".......................................................................................................");
+    if (s_Pictures % 10 == 0) base::LogFill();
     char text[96] = {};
     size_t n = 0;
     if (!base::ReadWhole("sd:/autopilot.txt", text, sizeof(text) - 1, n) || !n) return;
