@@ -1,0 +1,42 @@
+#pragma once
+// The game's actors that are awake: enemies, animals, things that lie about, weapons. In every version of the game.
+#include "proc.hpp"
+
+namespace botw {
+
+// f(uintptr_t actor) for each of them.
+template <class F> void EachActor(F f) {
+    const uintptr_t system = base::Variable<uintptr_t>(game::var_ActorSystem);
+    if (!system) return;
+    constexpr unsigned kMost = 3000;                       // in case the list is ever broken
+    const uintptr_t head = system + game::ActorSystem_list;
+    const int at = Field<int>(system, game::ActorSystem_nodeAt);
+    unsigned n = 0;
+    for (uintptr_t node = Field<uintptr_t>(head, 8); node && node != head && n < kMost; ++n) {
+        const uintptr_t next = Field<uintptr_t>(node, 8), actor = node - static_cast<uintptr_t>(at);
+        if (Field<uint8_t>(actor, game::BaseProc_state) == game::kStateCalc) f(actor);
+        node = next;
+    }
+}
+
+const char* NameOf(uintptr_t actor);                       // "Enemy_Bokoblin_Junior", ...
+inline uint32_t MapNumberOf(uintptr_t actor) { return Field<uint32_t>(actor, game::Actor_hash); }        // 0: it isn't from the map
+inline int* LifeOf(uintptr_t actor) { return Method<int*(uintptr_t)>(actor, game::Actor_getLife)(actor); }       // in quarters of a heart; null: it has none
+
+const char* AnimationOf(uintptr_t actor);                  // "" if none
+void Animate(uintptr_t actor, const char* animation);
+
+bool RemoveActor(uintptr_t actor);                         // at once: no smoke, and nothing is left behind. False if it is going already
+bool HurtLink(int quarters, bool falls);                   // as an enemy's blow does. False while he isn't there
+bool LinkSpins();                                          // in the middle of a spin attack
+
+// A number from the game's table of actors: ItemValue("Weapon_Sword_001", "attackPower"), "armorDefenceAddLevel", "itemBuyingPrice", ...
+int ItemValue(const char* actor, const char* what, int otherwise = 0);
+
+// In ModMain(). Called on any of the game's threads.
+// It is about to go: picked up, killed, broken, or removed by RemoveActor(). Not one that is only too far away. Can be called twice for the same.
+void OnGone(void (*gone)(uintptr_t actor));
+void AskBeforeDrops(bool (*may)(uintptr_t actor));         // no: what it would leave behind doesn't appear
+void AskBeforeFlurryRush(bool (*may)());
+
+}  // namespace botw

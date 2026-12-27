@@ -1,0 +1,124 @@
+#include "actors.hpp"
+#include "base/hook.hpp"
+#include "table.hpp"
+#include "text.hpp"
+#include "world.hpp"
+
+namespace botw {
+namespace {
+
+void (*g_Gone)(uintptr_t) = nullptr;
+bool (*g_MayDrop)(uintptr_t) = nullptr;
+bool (*g_MayRush)() = nullptr;
+
+// The game has two functions for it: this one for some of what is picked up, the other for the rest.
+base::Hook<void(uintptr_t)> TakenHook;
+void Taken(uintptr_t actor) {
+    g_Gone(actor);
+    TakenHook.original(actor);
+}
+base::Hook<void(uintptr_t, int)> KilledHook;
+void Killed(uintptr_t actor, int type) {
+    g_Gone(actor);
+    KilledHook.original(actor, type);
+}
+void TakenHere(base::Registers& r) { g_Gone(r.x(static_cast<unsigned>(r.which))); }     // which: the register with the actor
+
+base::Hook<void(uintptr_t, uintptr_t, bool)> DropsHook;
+void Drops(uintptr_t manager, uintptr_t actor, bool what) {
+    if (g_MayDrop(actor)) DropsHook.original(manager, actor, what);
+}
+
+// An enemy's attack sets a byte of Link; if he is dodging then, the rush begins.
+void ForgetRush(uintptr_t link) {
+    uint8_t& asked = Field<uint8_t>(link, game::Player_flurryAsked);
+    if (asked && !g_MayRush()) asked = 0;
+}
+base::Hook<void(uintptr_t)> RushHook;
+void Rush(uintptr_t link) {
+    ForgetRush(link);
+    RushHook.original(link);
+}
+void RushHere(base::Registers& r) { ForgetRush(r.x(19)); }
+
+}  // namespace
+
+const char* NameOf(uintptr_t actor) {
+    const char* name = Field<const char*>(actor, game::Actor_name);
+    return name ? name : "";
+}
+
+const char* AnimationOf(uintptr_t actor) {
+    const uintptr_t list = Field<uintptr_t>(actor, game::Actor_asList);
+    if (!list || Field<int>(list, game::ASList_targets) < 1) return "";
+    const uintptr_t target = Field<uintptr_t>(list, game::ASList_target);
+    if (!target || Field<int>(target, game::ASTarget_slots) < 1) return "";
+    const uintptr_t slot = Field<uintptr_t>(target, game::ASTarget_slot);
+    if (!slot || !Field<uintptr_t>(slot, game::ASSlot_plays)) return "";
+    const uintptr_t name = Field<uintptr_t>(slot, game::ASSlot_name);
+    const char* s = name ? Field<const char*>(name + 8, 8) : nullptr;
+    return s ? s : "";
+}
+
+void Animate(uintptr_t actor, const char* animation) {
+    const uintptr_t list = Field<uintptr_t>(actor, game::Actor_asList);
+    if (!list || !animation[0]) return;
+    const Text name(animation);
+    constexpr float kUsualBlend = -1;                      // no time of our own for going from one animation to the next
+    base::Call<void(uintptr_t, const Text*, float)>(game::ASList_setASByName)(list, &name, kUsualBlend);
+}
+
+bool RemoveActor(uintptr_t actor) {                        // as the game's own function for it, which 1.6.0 has only as a part of others
+    if (Field<uint8_t>(actor, game::BaseProc_state) == game::kStateGoing || Field<uint32_t>(actor, game::BaseProc_flags) & 1) return false;
+    if (Field<uint8_t>(actor, game::Actor_isLeaving)) return false;
+    constexpr int kNoReason = 0, kWithoutSmoke = 1;
+    if (!base::Call<bool(uintptr_t, int)>(game::BaseProc_deleteLater)(actor, kNoReason)) return false;
+    base::Call<void(uintptr_t, int)>(game::Actor_deleteKilled)(actor, kWithoutSmoke);
+    return true;
+}
+
+bool HurtLink(int quarters, bool falls) {
+    const uintptr_t link = LinkActor();
+    const uintptr_t damage = link ? Method<uintptr_t(uintptr_t)>(link, game::Actor_getDamageMgr)(link) : 0;
+    if (!damage) return false;
+    constexpr int kFlinches = 5, kFalls = 9;
+    const auto add = Method<bool(uintptr_t, int64_t, int, int, int, int, int, int)>(damage, game::DamageMgr_addDamage);
+    add(damage, 0, quarters, 0, 0, 1, falls ? kFalls : kFlinches, 0);
+    return true;
+}
+
+bool LinkSpins() {
+    const uintptr_t link = LinkActor();
+    return link && Field<uint8_t>(link, game::Player_spin) & 0x80;
+}
+
+int ItemValue(const char* actor, const char* what, int otherwise) {
+    const uintptr_t info = *base::Slot<uintptr_t>(game::slot_InfoData);
+    if (!info) return otherwise;
+    const int at = table::Find(Field<const uint32_t*>(info, game::InfoData_hashes), Field<int>(info, game::InfoData_count), table::Crc32(actor));
+    if (at < 0) return otherwise;
+    const uint8_t* const file = Field<const uint8_t*>(info, game::InfoData_file);
+    return table::Int(file, Field<const uint32_t*>(info, game::InfoData_places)[at], what, otherwise);
+}
+
+void OnGone(void (*gone)(uintptr_t)) {
+    g_Gone = gone;
+    KilledHook.Set(game::Actor_deleteKilled, Killed);
+    if (TakenHook.Set(game::Actor_emitTakenAndGone, Taken)) return;
+    base::WatchPlace(game::place_taken1, TakenHere, 19);
+    base::WatchPlace(game::place_taken2, TakenHere, 20);
+    base::WatchPlace(game::place_taken3, TakenHere, 19);
+    base::WatchPlace(game::place_taken4, TakenHere, 20);
+}
+
+void AskBeforeDrops(bool (*may)(uintptr_t)) {
+    g_MayDrop = may;
+    DropsHook.Set(game::createDrops, Drops);
+}
+
+void AskBeforeFlurryRush(bool (*may)()) {
+    g_MayRush = may;
+    if (!RushHook.Set(game::Player_checkStartFlurryRush, Rush)) base::WatchPlace(game::place_flurryAsked, RushHere);
+}
+
+}  // namespace botw
