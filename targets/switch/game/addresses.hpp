@@ -42,11 +42,9 @@ inline constexpr Number EventPlayer_handleEventSkip{0x0d0a244, 0x0bf6fb4, 0x0f9f
 inline constexpr Number isPlayerActionButtonHold{0x0d16f0c, 0x0c03c7c, kAbsent, 0x0812fbc};
 inline constexpr Number isPlayerActionButtonTrig{0x0d16f74, 0x0c03ce4, kAbsent, 0x0813030};
 inline constexpr Number isWarpProhibited{0x0d394c0, 0x0c26220, 0x104ca50, 0x0841fbc};
-inline constexpr Number getS32ByKey{0x0d39780, 0x0c264e0, kAbsent, 0x0842584};
 inline constexpr Number setS32ByKey{0x0d39ae0, 0x0c26840, kAbsent, 0x0842be4};
 inline constexpr Number setBoolByKey{0x0d39ba0, 0x0c26900, kAbsent, 0x0842cfc};
-inline constexpr Number getBoolByKey{0x0d39c60, 0x0c269c0, kAbsent, 0x0842e14};
-inline constexpr Number TriggerParam_getBool{kAbsent, kAbsent, 0x163a2b0, kAbsent}; // gdt::TriggerParam: (set, bool* out, name, checked)
+inline constexpr Number TriggerParam_getBool{0x11375ec, 0x102385c, 0x163a2b0, 0x0c62898}; // gdt::TriggerParam: (set, bool* out, name, checked)
 inline constexpr Number TriggerParam_setBool{kAbsent, kAbsent, 0x163f8a0, kAbsent}; // gdt::TriggerParam: (set, bool, name, checked, bool)
 inline constexpr Number OnUiActorMgr_playUseItemAnim{0x0d4279c, 0x0c2f4fc, 0x1054040, 0x084ae8c};
 inline constexpr Number SaveSystem_getSlotInfoByRecency{0x0d4ecc0, 0x0c3ba20, 0x1063d60, 0x08573cc};
@@ -213,7 +211,7 @@ inline constexpr Number slot_GetNpadStates_handheld{0x1d78670, 0x1c17670, 0x2c7f
 inline constexpr Number slot_GetNpadStates_joyDual{0x1d78650, 0x1c17650, 0x2c7f1d0, 0x22638e8}; // _ZN2nn3hid13GetNpadStatesEPNS0_16NpadJoyDualStateEiRKj
 inline constexpr Number slot_GetNpadStates_fullKey{0x1d78658, 0x1c17658, 0x2c7f1d8, 0x22638f0}; // _ZN2nn3hid13GetNpadStatesEPNS0_16NpadFullKeyStateEiRKj
 
-// Only the randomizer uses these, but for TriggerParam_getS32 and _setS32 (flags.cpp) and TimeMgr_calc (clock.cpp).
+// Only the randomizer uses these, but for TriggerParam_* (flags.cpp) and TimeMgr_* (clock.cpp).
 // "for x": stands in for x in a version that hasn't got it
 inline constexpr Number PlacementRequest_get{0x0b0fd20, 0x09fc810, kAbsent, 0x05cc904}; // (no name; only AutoPlacementMgr::doSpawn calls it)
 inline constexpr Number RootAi_getMapUnitParam_float{0x10c9c04, 0x0fb5e74, kAbsent, 0x0bf4980}; // ai::RootAi::getMapUnitParam<float>
@@ -225,7 +223,7 @@ inline constexpr Number MessageSet_findMessageToo{kAbsent, kAbsent, kAbsent, 0x0
 inline constexpr Number var_ArmorOwner{kAbsent, kAbsent, 0x2c9a458, 0x22ab2b8}; // for takeArmorOff: what putOnDefaultArmor belongs to
 inline constexpr Number EventMetadata_constructNamed{kAbsent, kAbsent, 0x15f60d0, kAbsent}; // for construct, setNames and destruct: (meta, flow, entry, "")
 inline constexpr Number EventMgr_startEvent{kAbsent, kAbsent, 0x15e59e0, kAbsent}; // for EventMgr_start: evt::Manager's own, (args, result)
-inline constexpr Number TriggerParam_getS32{kAbsent, kAbsent, 0x163a590, kAbsent};
+inline constexpr Number TriggerParam_getS32{0x1137684, 0x10238f4, 0x163a590, 0x0c62bb0};
 inline constexpr Number TriggerParam_setS32{kAbsent, kAbsent, 0x163f9c0, kAbsent};
 inline constexpr Number MapUnitParams_read{kAbsent, kAbsent, 0x1527360, kAbsent}; // for RootAi_getMapUnitParam_*: all of them, once
 inline constexpr Number MessageSet_textSize{kAbsent, kAbsent, 0x1368c60, kAbsent}; // for findMessage: asked before each text is read

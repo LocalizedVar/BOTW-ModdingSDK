@@ -253,6 +253,7 @@ void Step() {
             const botw::Gave gave = botw::GiveLink("Item_Fruit_A");
             Say(gave != botw::Gave::Failed && !botw::GetFlag("NoSuchFlag") &&
                 !botw::ChestOpened("MainField_TBox_None_1"), "an apple, and flags that don't exist");
+            Say(botw::GetFlag("FindDungeon_Ready"), "a flag of a quest, which programs aren't meant to read");
             return Next();
         }
         case 3: {

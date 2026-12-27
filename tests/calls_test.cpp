@@ -82,14 +82,28 @@ static void Load(std::map<std::string, int> save) { g_Save = g_Between = g_Writt
 static void Frames(int n) { while (n--) Frame(); }
 static void Place(float x, float y, float z) { Put(g_Player, game::Actor_matrix, botw::Standing(x, y, z, 0)); }
 
+static constexpr uintptr_t kSet = 0x5e7;                   // stands for the set of flags the game reads from
+
 static void Begin() {
     g_Memory = static_cast<uint8_t*>(VirtualAlloc(nullptr, 0x3000000, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE));
     base::g_Main = Address(g_Memory);
     static uint8_t s_Slots[0x100];
     for (uint32_t slot : {uint32_t{game::slot_SafeStringVtable}, uint32_t{game::slot_InstParamPackVtable}}) Put(g_Memory, slot, Address(s_Slots));
-    Function(game::getBoolByKey, +[](const botw::Text* name, bool) { return g_Save[name->characters] != 0; });
+    Function(game::TriggerParam_getBool, +[](uintptr_t set, bool* to, const botw::Text* name, bool checked) {
+        if (set != kSet || checked) return false;          // checked: flags of quests can't be read
+        *to = g_Save[name->characters] != 0;
+        return true;
+    });
     Function(game::setBoolByKey, +[](bool v, const botw::Text* name, bool) { g_Written[name->characters] = v; return true; });
-    Function(game::getS32ByKey, +[](const botw::Text* name, bool) { return g_Save[name->characters]; });
+    Function(game::TriggerParam_getS32, +[](uintptr_t set, int* to, const botw::Text* name, bool checked) {
+        if (set != kSet || checked) return false;
+        *to = g_Save[name->characters];
+        return true;
+    });
+    static uint8_t s_Flags[0x1000];
+    static uintptr_t s_Set = kSet;
+    Put(g_Memory, game::var_GdtManager, Address(s_Flags));
+    Put(s_Flags, game::GdtManager_sets + 8, Address(&s_Set));
     Function(game::setS32ByKey, +[](int v, const botw::Text* name, bool) { g_Written[name->characters] = v; return true; });
     Function(game::Player_setMtx, +[](uintptr_t, const botw::Matrix* to, bool, bool) { g_Moved = *to; ++g_Moves; });
     Put(g_Player, 0, Address(g_Table));

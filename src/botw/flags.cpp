@@ -5,7 +5,8 @@
 namespace botw {
 namespace {
 
-// 1.6.0 has no function for a flag by name. What its callers do: ask the set the manager keeps, or both sets to write.
+// Reading asks the set the manager keeps, unchecked: the game's own function for a flag by name says no to every flag it calls unreadable for
+// programs, such as "<quest>_Finish". For writing there is a function, but not in 1.6.0: what its callers do is ask one set, or both.
 struct Manager {
     uintptr_t at = base::Variable<uintptr_t>(game::var_GdtManager);
     const uint8_t* how = at ? &Field<uint8_t>(at, game::GdtManager_how) : nullptr;
@@ -22,11 +23,10 @@ struct Manager {
 
 bool GetFlag(const char* name) {
     const Text key(name);
-    if (game::Has(game::getBoolByKey)) return base::Call<bool(const Text*, bool)>(game::getBoolByKey)(&key, false);
     const Manager m;
     const uintptr_t set = m.at ? m.Set(1) : 0;
     bool value = false;
-    return set && base::Call<bool(uintptr_t, bool*, const Text*, bool)>(game::TriggerParam_getBool)(set, &value, &key, m.Checked()) && value;
+    return set && base::Call<bool(uintptr_t, bool*, const Text*, bool)>(game::TriggerParam_getBool)(set, &value, &key, false) && value;
 }
 
 void SetFlag(const char* name, bool value) {
@@ -41,11 +41,10 @@ void SetFlag(const char* name, bool value) {
 
 int GetNumber(const char* name) {
     const Text key(name);
-    if (game::Has(game::getS32ByKey)) return base::Call<int(const Text*, bool)>(game::getS32ByKey)(&key, false);
     const Manager m;
     const uintptr_t set = m.at ? m.Set(1) : 0;
     int value = 0;
-    return set && base::Call<bool(uintptr_t, int*, const Text*, bool)>(game::TriggerParam_getS32)(set, &value, &key, m.Checked()) ? value : 0;
+    return set && base::Call<bool(uintptr_t, int*, const Text*, bool)>(game::TriggerParam_getS32)(set, &value, &key, false) ? value : 0;
 }
 
 void SetNumber(const char* name, int value) {
