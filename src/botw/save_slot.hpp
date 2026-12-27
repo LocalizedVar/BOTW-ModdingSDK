@@ -5,6 +5,7 @@
 // What is newer than the mod is kept, and written back as it was. What couldn't be read is still whole: the next save tries once more, and leaves it alone
 // if that fails, too. Only what is damaged is given up.
 #include <cstdint>
+#include <cstring>
 #include "base/crc32.hpp"
 #include "base/files.hpp"
 
@@ -41,7 +42,7 @@ public:
         if (how == SlotRead::Missing || !n) return Kept::None;
         Head head;
         if (n < sizeof(head)) return Kept::Damaged;
-        __builtin_memcpy(&head, m_File, sizeof(head));
+        memcpy(&head, m_File, sizeof(head));
         if (head.magic != kMagic || head.size != n - sizeof(head) || head.crc != Crc(head.format, head.size)) return Kept::Damaged;
         m_Format = head.format;
         if (head.format > format) { m_Whole = n; return Kept::Newer; }
@@ -70,7 +71,7 @@ public:
         m_Size = n;
         if (!n) return disk.Write(path, m_File, 0);
         const Head head{kMagic, format, n, Crc(format, n)};
-        __builtin_memcpy(m_File, &head, sizeof(head));
+        memcpy(m_File, &head, sizeof(head));
         return disk.Write(path, m_File, static_cast<uint32_t>(sizeof(head)) + n);
     }
     // Another game begins: what was kept belongs to the one before.
@@ -81,7 +82,7 @@ private:
     static constexpr uint32_t kMagic = 0x4b444d42;         // "BMDK"
     uint32_t Crc(uint32_t format, uint32_t size) const {
         uint8_t f[4];
-        __builtin_memcpy(f, &format, 4);
+        memcpy(f, &format, 4);
         return base::Crc32(m_File + sizeof(Head), size, base::Crc32(f, 4));
     }
     static bool Same(const char* a, const char* b) {

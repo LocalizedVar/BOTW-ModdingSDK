@@ -26,6 +26,8 @@ with open(os.path.join(ROOT, 'targets', 'switch', 'game', 'number.hpp'), encodin
     COLUMNS = re.search(r'enum Column[^{]*{([^}]*)}', numbers.read())[1].count(',')       # without kNoColumn
 PC_ONLY = '--pc' in sys.argv
 ON_PC = ['arm64_test', 'pose_test', 'base_test', 'botw_test', 'calls_test', 'save_test', 'talk_test', 'ui_test']
+CONSOLE_ONLY = ('base/hook.hpp', 'botw/proc.hpp', 'botw/table.hpp', 'botw/actors.hpp', 'botw/link_twin.hpp',
+                'botw/puppet.hpp')                         # need the console's compiler
 FOR_EACH_COLUMN = ['calls_test', 'save_test', 'talk_test']   # once for each version of the game
 
 vc = sorted(glob.glob(r'C:\Program Files*\Microsoft Visual Studio\*\*\VC\Auxiliary\Build\vcvars64.bat'))
@@ -48,6 +50,21 @@ def on_pc(name, tmp):                                      # builds and runs tes
         elif len(runs) > 1:
             name += f', in {len(runs)} columns'
     return f'-- {name}\n{r.stdout.strip()}{"" if r.returncode in (0, 1) else f" STOPPED with {r.returncode:#x}"}', r.returncode == 0
+
+
+def headers_ok(tmp):                                       # each alone, without pc.hpp: the tests of a mod include them on the PC, too
+    at = os.path.join(tmp, 'each_header')
+    os.makedirs(at)
+    names = [f'{d}/{f}' for d in ('base', 'botw', 'ui') for f in sorted(os.listdir(os.path.join(ROOT, 'src', d))) if f.endswith('.hpp')]
+    names = [n for n in names if n not in CONSOLE_ONLY]
+    for n in names:
+        with open(os.path.join(at, n.replace('/', '_')[:-4] + '.cpp'), 'w') as f:
+            f.write(f'#include "{n}"\n')
+    with open(os.path.join(at, 'all.bat'), 'w') as f:
+        f.write(f'@call "{vc[-1]}" >nul 2>nul\n@cl /nologo /std:c++20 /EHsc /W3 /wd4244 /utf-8 /MP4 /Zs /I "{ROOT}\\src" "/I{ROOT}\\targets\\switch" *.cpp\n')
+    r = subprocess.run(['cmd', '/c', os.path.join(at, 'all.bat')], capture_output=True, text=True, cwd=at)
+    bad = sorted({line.strip() for line in r.stdout.splitlines() if ' error ' in line})
+    return '\n'.join([*bad, f'{len(names)} headers on the PC: {"FAILED" if r.returncode else "ok"}']), r.returncode == 0
 
 
 def numbers_ok():                                          # no place twice in a column: a sign of a slip of the pen
@@ -239,7 +256,7 @@ with tempfile.TemporaryDirectory() as tmp:
     with open(os.path.join(tmp, 'empty', 'main.cpp'), 'w') as f:
         f.write('#include "base/log.hpp"\nvoid ModMain() { base::Log("started"); }\n')
     with ThreadPoolExecutor(4) as pc, ThreadPoolExecutor(2) as console:
-        tests = [pc.submit(on_pc, name, tmp) for name in ON_PC]
+        tests = [pc.submit(on_pc, name, tmp) for name in ON_PC] + [pc.submit(headers_ok, tmp)]
         builds = [] if PC_ONLY else [console.submit(empty_mod, tmp, v) for v in [sdk.VERSIONS, *((v,) for v in sdk.VERSIONS)]]
         builds += [console.submit(f, tmp) for f in (build_id_ok, zip_ok, flag_names_ok)]
         if not PC_ONLY:

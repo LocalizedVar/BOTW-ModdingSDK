@@ -1,6 +1,7 @@
 #pragma once
 // Notices which of the save's flags change. They are some 45,000, so only some are looked at in each frame. No game is needed here.
 #include <cstdint>
+#include <cstring>
 
 namespace botw {
 
@@ -77,7 +78,7 @@ private:
 
 // The file of build_tools/flag_names.py: how many, then { CRC32, where } for each in order, then the names. Null: it isn't in there.
 inline const char* FlagName(const uint8_t* file, uint32_t size, uint32_t name) {
-    const auto u32 = [&](uint32_t at) { uint32_t v; __builtin_memcpy(&v, file + at, 4); return v; };
+    const auto u32 = [&](uint32_t at) { uint32_t v; memcpy(&v, file + at, 4); return v; };
     const uint32_t count = size >= 8 && !file[size - 1] ? u32(0) : 0;
     if (count > (size - 4) / 8) return nullptr;
     for (uint32_t low = 0, high = count; low < high;) {
