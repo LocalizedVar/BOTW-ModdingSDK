@@ -9,13 +9,14 @@ struct FlagNow { uint32_t name; int value; };              // name: its CRC32; t
 
 class FlagWatch {
 public:
-    static constexpr unsigned kMostBools = 48000, kMostNumbers = 4000, kShown = 12, kMany = 60, kRestless = 8;
+    static constexpr unsigned kMostBools = 48000, kMostNumbers = 4000, kShown = 12, kMany = 60, kRestless = 8, kSoon = 60;
     struct Change {
         uint32_t name;
         int value;
         bool number;
         uint32_t when;                                     // the frame
         unsigned times;                                    // so often since it is in the list
+        unsigned quick;                                    // so often with no more than kSoon frames between two
     };
 
     // read(numbers, i) is the FlagNow of one. A loaded save changes hundreds at once: those aren't shown, it all begins anew.
@@ -29,7 +30,7 @@ public:
             const unsigned i = number ? m_At - bools : m_At;
             const FlagNow f = read(number, i);
             if (Store(number, i, f.value) && m_Pass && ++m_InPass <= kMany && !m_Silent) Add(f, number, now);
-            if (m_InPass > kMany) { m_Silent = true; m_Count = 0; }
+            if (m_InPass > kMany) { m_Silent = true; m_Count = m_RestlessCount = 0; }
             if (++m_At < all) continue;
             if (m_InPass <= kMany) m_Silent = false;
             m_At = m_InPass = 0;
@@ -56,15 +57,17 @@ private:
             Change& c = m_Changes[i];
             if (c.name != f.name || c.number != number) continue;
             c.value = f.value;                             // it stays where it is
+            c.quick = now - c.when <= kSoon ? c.quick + 1 : 1;             // whoever switches one by hand takes longer
             c.when = now;
-            if (++c.times < kRestless || m_RestlessCount == 64) return;
+            ++c.times;
+            if (c.quick < kRestless || m_RestlessCount == 64) return;
             m_Restless[m_RestlessCount++] = f.name;        // counts the time, or his steps: it isn't what anybody is looking for
             for (--m_Count; i < m_Count; ++i) m_Changes[i] = m_Changes[i + 1];
             return;
         }
         if (m_Count < kShown) ++m_Count;
         for (unsigned i = m_Count - 1; i; --i) m_Changes[i] = m_Changes[i - 1];
-        m_Changes[0] = {f.name, f.value, number, now, 1};
+        m_Changes[0] = {f.name, f.value, number, now, 1, 1};
     }
 
     uint8_t m_Bools[kMostBools / 8] = {};

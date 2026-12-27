@@ -103,6 +103,8 @@ static void Flags() {
     Check(w.Count() == 2 && w.At(0).value == 6 && w.At(0).times == 2 && w.At(1).times == 1, "one that changes again stays where it is");
     for (int i = 0; i < 30; ++i) { ++s_Value[904]; pass(); }
     Check(w.Count() == 2 && w.At(0).name == 3 && w.At(1).name == 7, "one that never rests is left out after a while");
+    for (int i = 0; i < 20; ++i) { s_Value[903] ^= 1; s_Now += 80; pass(); }
+    Check(w.Count() == 2 && w.At(0).name == 3 && w.At(0).times == 22, "one that is switched by hand stays, however often");
     for (int i = 20; i < 40; ++i) { s_Value[i] = 1; pass(); }
     Check(w.Count() == w.kShown && w.At(0).name == 39 && w.At(11).name == 28, "the newest are kept");
     for (int i = 100; i < 300; ++i) s_Value[i] = 1;        // a save is loaded
@@ -114,6 +116,9 @@ static void Flags() {
     s_Value[5] = 1;
     pass();
     Check(none && w.Count() == 1 && w.At(0).name == 5, "another save isn't hundreds of changes");
+    ++s_Value[904];
+    pass();
+    Check(w.Count() == 2 && w.At(0).name == 4, "and with it the restless ones are looked at anew");
     for (int i = 0; i < 10; ++i) w.Step(900, 100, 1, 150, [](bool number, unsigned i) { return botw::FlagNow{i, i == 899 && !number}; });
     w.Step(0, 0, 1, 1000, [](bool, unsigned) { return botw::FlagNow{}; });
     Check(!w.Count(), "no flags at all");

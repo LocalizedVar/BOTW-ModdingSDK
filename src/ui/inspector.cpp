@@ -27,27 +27,36 @@ Str<16> Metres(float m) {
 void Inspector::LookAround() {
     const uintptr_t link = botw::LinkActor();
     m_Mine.count = m_Mine.all = 0;
+    constexpr float kFar = 200.0f * 200.0f, kWorn = 0.01f;                      // nearer is what he wears
     if (!link) return;
     const botw::Matrix at = botw::PlaceOf(link);
     struct Near { uintptr_t actor; const char* name; float squared; unsigned same; } near[kMost];
     unsigned n = 0;
+    const auto distance = [&](uintptr_t a) {
+        const botw::Matrix& p = botw::PlaceOf(a);
+        const float x = p.X() - at.X(), y = p.Y() - at.Y(), z = p.Z() - at.Z();
+        return x * x + y * y + z * z;
+    };
     botw::EachActor([&](uintptr_t a) {
         if (a == link) return;
         ++m_Mine.all;
-        const botw::Matrix& p = botw::PlaceOf(a);
-        const float x = p.X() - at.X(), y = p.Y() - at.Y(), z = p.Z() - at.Z(), d = x * x + y * y + z * z;
-        if (!(d < 200.0f * 200.0f) || d < 0.01f) return;
+        const float d = distance(a);
+        if (!(d < kFar) || d < kWorn) return;
         const char* const name = botw::NameOf(a);
         unsigned i = 0;
         while (i < n && !Eq(near[i].name, name)) ++i;
-        Near now{a, name, d, 1};
         if (i < n) {
-            if (++near[i].same; near[i].squared <= d) return;
-            now.same = near[i].same;
+            if (near[i].squared <= d) return;
         } else if (n < kMost) ++n;
         else if (near[i = n - 1].squared <= d) return;
         for (; i && near[i - 1].squared > d; --i) near[i] = near[i - 1];
-        near[i] = now;
+        near[i] = {a, name, d, 0};
+    });
+    botw::EachActor([&](uintptr_t a) {                     // only now it is known which names are shown
+        const float d = distance(a);
+        if (a == link || !(d < kFar) || d < kWorn) return;
+        const char* const name = botw::NameOf(a);
+        for (unsigned i = 0; i < n; ++i) if (Eq(near[i].name, name)) { ++near[i].same; return; }
     });
     m_Mine.count = n;
     for (unsigned i = 0; i < n; ++i) {
