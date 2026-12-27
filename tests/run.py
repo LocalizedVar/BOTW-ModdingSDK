@@ -217,6 +217,21 @@ def together_ok(tmp):                                      # several mods in one
     return good
 
 
+def inside_ok(tmp):                                        # the output may be in the folder of the sources, every time
+    folder = os.path.join(tmp, 'inside')
+    os.makedirs(folder)
+    with open(os.path.join(folder, 'main.cpp'), 'w') as f:
+        f.write('void ModMain() {}\n')
+    out = os.path.join(folder, 'build')
+    made = []
+    for _ in range(2):
+        good = sdk.build_together(out, 'Inside', [sdk.Mod('Only', [folder])])
+        made.append(good and open(os.path.join(out, 'exefs', 'subsdk9'), 'rb').read())
+    good = made[0] and made[0] == made[1]
+    print('a build inside its sources: ' + ('ok' if good else 'WRONG'))
+    return good
+
+
 def shared_name_ok(tmp):                                   # two that share a name by accident are refused
     out = os.path.join(tmp, 'shared_out')
     printed = io.StringIO()
@@ -260,7 +275,7 @@ with tempfile.TemporaryDirectory() as tmp:
         builds = [] if PC_ONLY else [console.submit(empty_mod, tmp, v) for v in [sdk.VERSIONS, *((v,) for v in sdk.VERSIONS)]]
         builds += [console.submit(f, tmp) for f in (build_id_ok, zip_ok, flag_names_ok)]
         if not PC_ONLY:
-            builds.append(console.submit(together_ok, tmp))
+            builds += [console.submit(f, tmp) for f in (together_ok, inside_ok)]
     print('\n'.join(t.result()[0] for t in tests))
     ok = all([t.result()[1] for t in tests] + [b.result() for b in builds])
 ok = (PC_ONLY or subprocess.run([sys.executable, '-I', os.path.join(ROOT, 'example', 'build.py')]).returncode == 0) and ok

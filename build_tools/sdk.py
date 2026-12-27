@@ -48,16 +48,17 @@ class Mod:                                             # one of several in a fil
     versions: tuple = VERSIONS                         # in others it isn't started
 
 
-def files_in(folders, ends):
-    return [os.path.join(d, f) for folder in folders for d, _, names in sorted(os.walk(folder)) for f in sorted(names) if f.endswith(ends)]
+def files_in(folders, ends, out=None):                 # without what is in `out`: a build before this one made that
+    return [os.path.join(d, f) for folder in folders for d, _, names in sorted(os.walk(folder)) for f in sorted(names)
+            if f.endswith(ends) and not (out and (d + os.sep).startswith(out + os.sep))]
 
 
 def build_id(out, name, sources, include=(), defines=(), target='switch', versions=DEFAULT):
     """Tells one build from the next, a test build (defines) from a normal one; the same sources always give the same."""
     seen = hashlib.sha256(repr((name, tuple(versions), tuple(defines))).encode())
     headers = ('.hpp', '.h', '.inc')
-    files = files_in([os.path.join(ROOT, 'src'), *map(os.path.abspath, sources), os.path.join(ROOT, 'targets', target)], ('.cpp', '.S', *headers))
-    files += [f for f in files_in(map(os.path.abspath, include), headers) if not f.startswith(out + os.sep) and f not in files]
+    files = files_in([os.path.join(ROOT, 'src'), *map(os.path.abspath, sources), os.path.join(ROOT, 'targets', target)], ('.cpp', '.S', *headers), out)
+    files += [f for f in files_in(map(os.path.abspath, include), headers, out) if f not in files]
     files += [os.path.join(HERE, f) for f in ('sdk.py', 'nso.py', 'module.ld', 'exports.txt')]       # the compiler's options are in the first
     for f in files:
         seen.update(os.path.basename(f).encode() + open(f, 'rb').read())
@@ -111,7 +112,7 @@ def make(out, name, mods, target, versions, together=False):
     for m in mods:
         more = [f'-DModMain=ModMain_{m.name}'] if together else []
         flags = [*names, *m.defines, *more, *ours, *(a for i in m.include for a in ('-I', os.path.abspath(i)))]
-        jobs += [(m.name, path, flags) for path in files_in(map(os.path.abspath, m.sources), ('.cpp', '.S'))]
+        jobs += [(m.name, path, flags) for path in files_in(map(os.path.abspath, m.sources), ('.cpp', '.S'), out)]
     if together:                                       # the ModMain() the SDK calls
         starts = [f'    if (game::RunsOneOf("{" ".join(m.versions)}")) ModMain_{m.name}();\n' for m in mods]
         os.makedirs(os.path.join(out, 'obj'), exist_ok=True)
