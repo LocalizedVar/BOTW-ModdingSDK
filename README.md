@@ -9,11 +9,12 @@ and the build. A mod on top of it doesn't have to know where things are in the g
 |---|---|
 | `src/base` | The base. Knows nothing about any one mod |
 | `src/botw` | Calls into the game, see below |
-| `src/ui` | Menus: letters from the game's own font, rows, boxes, keyboard, and a page of settings that any mod can have (`settings.hpp`) |
+| `src/ui` | Menus: letters from the game's own font, rows, boxes, keyboard, a page of settings that any mod can have (`settings.hpp`), and for whoever writes a mod a look at what is around Link and which flags change (`inspector.hpp`) |
 | `example` | A small mod to begin with |
 | `src/dev` | Steering by a file, for tests, only with `-DMOD_DEV=1` |
 | `targets/switch` | What is true for the game on the Switch, a column for each version: `game/addresses.hpp`, `game/layout.hpp` (inside the game's objects), `game/version.hpp` (how a version is recognized), `game/number.hpp` (the columns) |
-| `build_tools/sdk.py` | `build()` makes `subsdk9`, `release_name()` and `pack()` make the release |
+| `build_tools/sdk.py` | `build()` makes `subsdk9`, `build_together()` one with several mods in it, `release_name()` and `pack()` make the release |
+| `build_tools/flag_names.py` | Makes the file with which the inspector knows the names of flags, from your own dump of the game |
 | `tests/run.py` | Tests on the PC: `py -3.12 -I tests/run.py`, must end with ALL OK. GitHub runs those that need no devkitA64 after every push |
 | `tests/game.py` | Tests in the game: `py -3.12 -I tests/game.py <folder of a copy of Eden> <the game> [versions]`, must end with ALL OK. Takes about two minutes for each version |
 
@@ -26,6 +27,9 @@ What `src/botw` has; each header says how it is used:
 | `items.hpp` | Giving items, and how many he has |
 | `actors.hpp` | All actors: names, life, weapons, blows, what they leave behind, whether they may think |
 | `chests.hpp`, `flags.hpp` | Chests, and the flags and numbers of the save |
+| `news.hpp` | Tells when Link gets an item, finishes a shrine or a quest, beats a boss, frees a Divine Beast |
+| `talk.hpp` | A line as a monk speaks it, and messages and questions in the box people talk in |
+| `save_data.hpp` | What a mod wants to remember, kept with each save slot |
 | `clock.hpp`, `weather.hpp` | The time of day, also passing as if Link had waited; the weather |
 | `map.hpp`, `sound.hpp` | Stamps on the map and taking Link elsewhere; sounds |
 | `puppet.hpp` | An actor that a mod makes and steers |
@@ -53,21 +57,29 @@ stands still, and a star on the map to come back to.
 2.  Put that folder `exefs` into `load/01007EF00011E000/<a name>/` of the emulator, and switch off any other mod with a `subsdk9`: only one can run.
 3.  What went wrong is in the emulator's log, on lines that begin with the mod's name.
 
+Several small mods in one file, because only one `subsdk9` can run: `sdk.build_together(out, name, mods=[sdk.Mod('Hearts', ['hearts/src']), ...])`. Each keeps its own
+`ModMain()`, settings file and versions. They can listen to the same things; where a mod is asked, one no is enough. Their settings pages open together, L and R go from one to the next.
+
 -   Needs Python 3.12 and devkitA64 in `C:/devkitPro`; the tests need Visual C++.
 -   The Wii U has another processor and system: `src/base` would have to be written again for it, behind the same headers.
 
 ## State (27 Dec 2026)
 
 -   Tried in the Eden emulator, in each of the five versions: drawing, buttons, holding the start, Link's place, look and pose, a place in the picture, giving items, puppets,
-    a second Link, flags, chests (opened by Link, from afar, and asking first), hearts, rupees, the clock, the weather, stamps, sounds, taking Link near and far, the page of settings.
-    Never on a console.
--   BOTW-Multiplayer and BOTW-Randomizer both build on it: after a change here, build and test both. Of the randomizer's `src/rando` nothing has moved here yet but `ui`.
+    a second Link, flags, chests (opened by Link, from afar, and asking first), hearts, rupees, the clock, the weather, stamps, sounds, taking Link near and far, the page of settings,
+    data in the save (saved in the menu, loaded after Link has died), news of items, shrines and bosses, lines and questions, the inspector.
+    Never on a console. Not tried in the game: news of quests and Divine Beasts, data in a save through a whole new game, several mods in one file.
+-   BOTW-Multiplayer and BOTW-Randomizer both build on it: after a change here, build and test both. Of the randomizer's `src/rando`, `ui`, `message_copies.hpp`
+    and the rules for data in the save have moved here.
 -   There is no `main.npdm` in a mod: with one that asks for 36-bit addresses the game often stopped while starting. Version 1.0.0 needs those, so in Eden it sometimes
     stops there, also without a mod; start it again. Whoever updates a mod has to delete its old folder first, or the old file stays.
 -   Learned: a new actor needs a few frames, and one or two more after it is released until it runs; asking again meanwhile makes a crowd. The game waits for its saving thread at the
     start, so nothing that needs the screen may hold that thread: `botw::HoldStart` holds the game earlier. Pictures aren't shown there until the framework is told to (`Framework_showsPictures`).
 -   A thread that waits for another must really sleep, `Sleep(1)`, never `Sleep(0)`: the game's threads go before a mod's, so with 0 the other never gets to run, and the game stands
     still for good.
+-   A box of `botw::Ask` borrows the game's conversation `Demo007_1`, which is always loaded. The event manager's own "an event is running" doesn't count conversations;
+    `EventPlayer_handleEventSkip` is called every frame for any. The box leaves its answer in `var_DialogResult` as it closes.
+-   The released game has no names for its flags: `Flag<T>::getName` gives an empty text for all of them.
 -   `base::RedirectFiles` gives the game other files than it asks for, saves included.
 -   `botw::LinkTwin` is the game's Link of the inventory (`PauseMenuPlayer`) taken into the world. What that took: he and his clothes carry a flag that lets them move only while the
     menu is open; his clothes start invisible and never fade in unless told to (`ShowAtOnce`); when any one of these actors goes, the game forgets the menu's own Link.

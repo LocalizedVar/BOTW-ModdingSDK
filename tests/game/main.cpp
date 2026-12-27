@@ -23,6 +23,7 @@
 #include "botw/talk.hpp"
 #include "botw/world.hpp"
 #include "ui/game_font.hpp"
+#include "ui/inspector.hpp"
 #include "ui/settings.hpp"
 
 namespace {
@@ -77,6 +78,7 @@ ui::Setting g_Settings[] = {{"first_one", "The first one", "What the first one d
                             {"second_one", "The second one", "What the second one does.", kThree, 3, 1}};
 ui::SettingsPage g_Page{"SDK Test", "sd:/SDK Test page/settings.txt", g_Settings};
 ui::Canvas g_Canvas;
+ui::Inspector g_Inspector;
 std::atomic<bool> g_Loaded{false};                         // Link was there: past the title
 
 void Picture(base::screen::Size) {
@@ -94,6 +96,7 @@ void Picture(base::screen::Size) {
     if (s_Files && ui::LoadFont()) {
         g_Canvas.Begin(ui::GameFont());
         g_Page.Tick(g_Canvas);
+        g_Inspector.Draw(g_Canvas);
         base::screen::Draw(g_Canvas.Data(), g_Canvas.Count());
     }
     if (g_Held >= 60 && !g_Loaded && s_Pictures % 60 == 0) base::pad::Press(Mask(Button::A), 3);       // on through the title
@@ -717,11 +720,16 @@ void Step() {
                 g_Thing.Make("Enemy_Golem_Junior", Beside(0, 25));
                 Say(botw::SetFlag("Clear_Dungeon119", !botw::GetFlag("Clear_Dungeon119")), "a shrine's flag");
             }
+#if MOD_DEV
+            if (s_Since < 10) base::pad::Pretend(s_Since > 2 && s_Since < 7 ? Mask(Button::Down) | Mask(Button::X) : 0, {});
+#endif
             g_Thing.Update();
             const uintptr_t boss = g_Thing.Actor();
             static unsigned s_There = 0;
             if (boss && ++s_There == 60) {
-                Look("boss");
+                base::Log("%u flags, %u numbers", botw::FlagCount(false), botw::FlagCount(true));
+                Say(g_Inspector.Shown() && botw::FlagCount(false) > 20000 && botw::FlagCount(true) > 1000, "the inspector, and all the flags there are");
+                Look("inspector");
                 if (int* life = botw::LifeOf(boss)) *life = 0;
             }
             if (s_There == 90 && boss) botw::KillActor(boss);
@@ -730,6 +738,7 @@ void Step() {
             Say(g_Heard[1] <= 1 && !g_Heard[2] && !g_Heard[4], "and of nothing that hasn't happened");
             base::Log("told of %u items, %u shrines, %u quests, %u bosses, %u beasts", g_Heard[0], g_Heard[1], g_Heard[2], g_Heard[3], g_Heard[4]);
             g_Thing.Remove();
+            g_Inspector.Show(false);
             return Next();
         }
         case kDies: {                                      // he dies, and the last save is loaded
@@ -805,6 +814,7 @@ void ModMain() {
     botw::OnNews(Hear);
     botw::StartTalk();
     botw::OnFrame(Step);
+    botw::OnFrame([] { g_Inspector.Look(); });
     const unsigned hooks = base::HookCount();
     botw::OnGone(gone);
     botw::AskBeforeFlurryRush(mayRush);

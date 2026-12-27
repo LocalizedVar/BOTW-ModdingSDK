@@ -1,5 +1,6 @@
 #pragma once
 // The flags of the player's save, by name: yes or no, and whole numbers. On the game's thread, while a save is loaded.
+#include "flag_watch.hpp"
 
 namespace botw {
 
@@ -10,5 +11,9 @@ bool GetFlag(const char* name);                            // false, too, if the
 bool SetFlag(const char* name, bool value);
 int GetNumber(const char* name);                           // "CurrentRupee", "MaxHartValue", ...; 0, too, if there is none
 bool SetNumber(const char* name, int value);               // likewise
+
+// All of them, one after the other: the yes-or-no ones (some 42,000), or the numbers (some 2,800). ui::Inspector shows which change.
+unsigned FlagCount(bool numbers);
+FlagNow FlagAt(bool numbers, unsigned i);                  // i below FlagCount(), asked for in the same frame
 
 }  // namespace botw

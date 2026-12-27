@@ -97,7 +97,7 @@ inline constexpr uint32_t DamageMgr_addDamage = 0x178;
 
 // gdt::TriggerParam: how many yes-or-no flags and whole numbers there are, and where, each list in the order of their hashes. Flag_: in its table
 inline constexpr uint32_t TriggerParam_bools = 0x8, TriggerParam_boolList = 0x10, TriggerParam_numbers = 0x18, TriggerParam_numberList = 0x20;
-inline constexpr uint32_t Flag_getHash = 0x10, Flag_getName = 0x60, Flag_getValue = 0x88;
+inline constexpr uint32_t Flag_getHash = 0x10, Flag_getValue = 0x88;
 
 // Cutscenes and what people say
 inline constexpr uint32_t EventPlayer_event = 0x8, EventPlayer_skipState = 0x10;  // 0: can't be skipped, 1 and 4: can be, 2: the game asks, 3: skipped

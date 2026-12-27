@@ -19,7 +19,25 @@ struct Manager {
     }
 };
 
+uintptr_t ReadSet() {
+    const Manager m;
+    return m.at ? m.Set(1) : 0;
+}
+
 }  // namespace
+
+unsigned FlagCount(bool numbers) {
+    const uintptr_t set = ReadSet();
+    const int n = set ? Field<int>(set, numbers ? game::TriggerParam_numbers : game::TriggerParam_bools) : 0;
+    return n > 0 ? static_cast<unsigned>(n) : 0;
+}
+FlagNow FlagAt(bool numbers, unsigned i) {
+    const uintptr_t list = Field<uintptr_t>(ReadSet(), numbers ? game::TriggerParam_numberList : game::TriggerParam_boolList);
+    const uintptr_t flag = list ? Field<uintptr_t>(list, 8 * i) : 0;
+    if (!flag) return {};
+    return {Method<uint32_t(uintptr_t)>(flag, game::Flag_getHash)(flag),
+            numbers ? Method<int(uintptr_t)>(flag, game::Flag_getValue)(flag) : Method<bool(uintptr_t)>(flag, game::Flag_getValue)(flag)};
+}
 
 bool GetFlag(const char* name) {
     const Text key(name);

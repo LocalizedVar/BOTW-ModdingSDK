@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+import zlib
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -209,6 +210,17 @@ def shared_name_ok(tmp):                                   # two that share a na
     return good
 
 
+def flag_names_ok(tmp):                                    # the file for ui::Inspector
+    import flag_names
+    packed = b'Yaz0' + struct.pack('>I', 9) + bytes(8) + b'\xe0abc' + b'\x40\x02'           # abc, then six more from three back
+    b = flag_names.pack([b'One', b'Two', b'', b'One'])
+    count, *places = struct.unpack_from('<5I', b)
+    names = [b[p:b.index(b'\0', p)] for p in places[1::2]]
+    good = (flag_names.yaz0(packed) == b'abcabcabc' and count == 2 and places[0] < places[2] and [zlib.crc32(n) for n in names] == places[0::2])
+    print('flag_names.py: ' + ('ok' if good else 'WRONG'))
+    return good
+
+
 def zip_ok(tmp):
     out = os.path.join(tmp, 'zip')
     os.makedirs(os.path.join(out, 'exefs'))
@@ -229,7 +241,9 @@ with tempfile.TemporaryDirectory() as tmp:
     with ThreadPoolExecutor(4) as pc, ThreadPoolExecutor(2) as console:
         tests = [pc.submit(on_pc, name, tmp) for name in ON_PC]
         builds = [] if PC_ONLY else [console.submit(empty_mod, tmp, v) for v in [sdk.VERSIONS, *((v,) for v in sdk.VERSIONS)]]
-        builds += [console.submit(build_id_ok, tmp), console.submit(zip_ok, tmp), *([] if PC_ONLY else [console.submit(together_ok, tmp)])]
+        builds += [console.submit(f, tmp) for f in (build_id_ok, zip_ok, flag_names_ok)]
+        if not PC_ONLY:
+            builds.append(console.submit(together_ok, tmp))
     print('\n'.join(t.result()[0] for t in tests))
     ok = all([t.result()[1] for t in tests] + [b.result() for b in builds])
 ok = (PC_ONLY or subprocess.run([sys.executable, '-I', os.path.join(ROOT, 'example', 'build.py')]).returncode == 0) and ok

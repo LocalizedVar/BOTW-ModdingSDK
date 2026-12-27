@@ -1,6 +1,7 @@
 // src/botw on a PC, with a game that is only a piece of memory: turns, whether Link is there, and the numbers of chests.
 #include <string_view>
 #include <vector>
+#include "botw/flag_watch.hpp"
 #include "botw/number_set.hpp"
 #include "botw/table.hpp"
 #include "botw/world.cpp"
@@ -86,7 +87,47 @@ static void Numbers() {
           few.Take(2) && few.Add(5) && few.Take(5) && !few.Add(0) && !few.Take(0), "a full one says so");
 }
 
+static void Flags() {
+    static botw::FlagWatch w;
+    static int s_Value[1000];
+    static unsigned s_Now = 0;
+    const auto pass = [] { w.Step(900, 100, ++s_Now, 1000, [](bool number, unsigned i) { return botw::FlagNow{i, s_Value[number ? 900 + i : i]}; }); };
+    s_Value[7] = 1;
+    pass(); pass();
+    Check(!w.Count(), "what is there at first hasn't changed");
+    s_Value[7] = 0; s_Value[903] = -5;
+    pass();
+    Check(w.Count() == 2 && w.At(0).name == 3 && w.At(0).number && w.At(0).value == -5 && w.At(1).name == 7 && !w.At(1).value, "a flag and a number");
+    s_Value[903] = 6;
+    pass(); pass();
+    Check(w.Count() == 2 && w.At(0).value == 6 && w.At(0).times == 2 && w.At(1).times == 1, "one that changes again stays where it is");
+    for (int i = 0; i < 30; ++i) { ++s_Value[904]; pass(); }
+    Check(w.Count() == 2 && w.At(0).name == 3 && w.At(1).name == 7, "one that never rests is left out after a while");
+    for (int i = 20; i < 40; ++i) { s_Value[i] = 1; pass(); }
+    Check(w.Count() == w.kShown && w.At(0).name == 39 && w.At(11).name == 28, "the newest are kept");
+    for (int i = 100; i < 300; ++i) s_Value[i] = 1;        // a save is loaded
+    pass();
+    for (int i = 300; i < 400; ++i) s_Value[i] = 1;
+    pass();
+    const bool none = !w.Count();
+    pass(); pass();
+    s_Value[5] = 1;
+    pass();
+    Check(none && w.Count() == 1 && w.At(0).name == 5, "another save isn't hundreds of changes");
+    for (int i = 0; i < 10; ++i) w.Step(900, 100, 1, 150, [](bool number, unsigned i) { return botw::FlagNow{i, i == 899 && !number}; });
+    w.Step(0, 0, 1, 1000, [](bool, unsigned) { return botw::FlagNow{}; });
+    Check(!w.Count(), "no flags at all");
+
+    const uint32_t file[] = {2, 10, 20, 0x80000000, 22, 0x00620061, 0x00000064};           // "a", "b" by their numbers
+    const auto* f = reinterpret_cast<const uint8_t*>(file);
+    const uint32_t size = sizeof(file);
+    Check(botw::FlagName(f, size, 10) && !strcmp(botw::FlagName(f, size, 10), "a") && !strcmp(botw::FlagName(f, size, 0x80000000), "b"), "names of flags");
+    Check(!botw::FlagName(f, size, 11) && !botw::FlagName(f, 0, 10), "none, and no file");
+    Check(!botw::FlagName(f, 12, 10) && !botw::FlagName(f, 7, 10), "a file that is cut off");
+}
+
 int main() {
+    Flags();
     Turns();
     Table();
     Link();
