@@ -79,6 +79,7 @@ bool Redirect(uint32_t offset, void* to, void*& original) {
         }
     }
     if (!why) return true;
+    original = nullptr;
     ++g_Failed;
     Log("hook at %x not set: %s", offset, why);
     return false;
@@ -128,10 +129,8 @@ bool WatchPlace(uint32_t offset, void (*ours)(Registers&), uint16_t which) {
         else {
             for (unsigned i = 0; i < arm64::kStubWords; ++i) words[16 + i] = moved[i];
             if (!WriteProtected(stub, words, sizeof(words))) why = "our code can't be written";
-            else {
-                s_Set[s_Used++] = {offset, ours, which};
-                if (!WriteProtected(at, &jump, sizeof(jump))) why = "the game's code can't be written";
-            }
+            else if (!WriteProtected(at, &jump, sizeof(jump))) why = "the game's code can't be written";
+            else s_Set[s_Used++] = {offset, ours, which};
         }
     }
     if (!why) { ++g_Watched; return true; }

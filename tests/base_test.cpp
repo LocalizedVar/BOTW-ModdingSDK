@@ -12,7 +12,8 @@ static unsigned g_Redirected = 0;
 static int g_Stub;
 namespace base::detail {
 bool Refuse(uint32_t) { return false; }
-bool Redirect(uint32_t, void*, void*& original) { ++g_Redirected; original = &g_Stub; return true; }
+static bool g_CantHook = false;
+bool Redirect(uint32_t, void*, void*& original) { ++g_Redirected; original = g_CantHook ? nullptr : &g_Stub; return !g_CantHook; }
 bool ReplaceSlot(uint32_t, void*) { ++g_Redirected; return true; }
 }  // namespace base::detail
 extern "C" void* nvnBootstrapLoader(const char*) { return nullptr; }
@@ -294,6 +295,11 @@ static void Hooks() {
     const auto original = hook.original;
     Check(first && hook.Set(0x1000, OnA) && !hook.Set(0x1000, OnB) && !hook.Set(0x2000, OnA) && g_Redirected == 1 && hook.original == original,
           "a hook is set once; another function or place is turned down");
+    static base::Hook<void()> late;
+    base::detail::g_CantHook = true;
+    const bool failed = !late.Set(0x3000, OnA) && !late.original;
+    base::detail::g_CantHook = false;
+    Check(failed && late.Set(0x3000, OnA) && late.original, "one that couldn't be set isn't, and may be tried again");
     static base::Hook<void()> none;
     Check(!none.Set(game::kAbsent, OnA) && !none.original, "no hook where the version has no such function");
 }
