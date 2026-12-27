@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 #include "ui/settings.cpp"
+#include "ui/font5x7.hpp"
 
 using namespace ui;
 using Bytes = std::vector<uint8_t>;
@@ -159,14 +160,18 @@ static void Keys() {
 
 static std::string g_File;
 static bool g_CardFull = false;
+static bool g_Unreadable = false;
 static uint64_t g_Buttons = 0;
 namespace base {
 bool GameFilesReady() { return true; }
 bool ReadWhole(const char*, void* to, size_t most, size_t& size) {
+    size = 0;
+    if (g_Unreadable || g_File.empty()) return false;
     size = g_File.size() < most ? g_File.size() : most;
     memcpy(to, g_File.data(), size);
-    return !g_File.empty();
+    return true;
 }
+bool IsMissing(const char*) { return !g_Unreadable && g_File.empty(); }
 bool WriteWhole(const char*, const void* from, size_t size) {
     if (!g_CardFull) g_File.assign(static_cast<const char*>(from), size);
     return !g_CardFull;
@@ -236,8 +241,55 @@ static void Settings() {
     Check(c.Count() && !c.dropped, "all of it fits into the picture");
 }
 
+static void Unread() {
+    using base::pad::Button;
+    using base::pad::Mask;
+    static Setting s[] = {{"one", "One", "", kOffOn, 2}, {"two", "Two", "", kOffOn, 2}};
+    static Canvas c;
+    c.Begin(&g_Fonts);
+    static SettingsPage page("A mod", "sd:/A mod/settings.txt", s);
+    const auto press = [&](uint64_t buttons) { g_Buttons = buttons; page.Tick(c); g_Buttons = 0; page.Tick(c); };
+    const std::string mine = "one=0\ntwo=1\r\n# mine\nnewer=3\n";
+    g_File = mine;
+    g_CardFull = false;
+    g_Unreadable = true;
+    press(Mask(Button::A) | Mask(Button::Down));
+    press(Mask(Button::A));
+    Check(s[0].Get() == 1 && g_File == mine, "a file that can't be read isn't replaced");
+    g_Unreadable = false;
+    press(Mask(Button::A));
+    Check(s[0].Get() == 0 && s[1].Get() == 1 && g_File == "one=0\ntwo=1\n# mine\nnewer=3\n", "once it can, it is read first, and lines nobody knows are kept");
+    static SettingsPage later("A mod", "sd:/A mod/settings.txt", s);
+    g_Unreadable = true;
+    later.Tick(c);
+    g_File = "one=1\n";
+    g_Unreadable = false;
+    for (int i = 0; i < 200; ++i) later.Tick(c);
+    Check(s[0].Get() == 1, "it is tried again without anyone asking");
+}
+
+static void Lines() {
+    static Canvas c;
+    Build(Pack(MakeArchive(MakeFont())));
+    c.Begin(&g_Fonts);
+    const auto lines = [&](const char* text) { return static_cast<int>(c.Wrapped(g_Fonts.body, 0, 0, 20, 100000, 1, text, {1, 1, 1, 1})); };
+    Check(lines("a\nb") == 2 && lines("a\n\nb") == 3 && lines("a \n b") == 2 && lines("") == 0, "an empty line stays");
+    const float one = c.Width(g_Fonts.body, "?", 20);
+    Check(one > 0 && c.Width(g_Fonts.body, "\xc3\xa9", 20) == one && c.Width(g_Fonts.body, "\xe2\x82\xac", 20) == one,
+          "a letter that can't be drawn is one question mark");
+    bool all = true;
+    for (int i = 1; i < Font5x7::kCount; ++i) {
+        unsigned dots = 0;
+        for (const uint8_t row : Font5x7::kGlyphs[i]) dots += row;
+        all = all && dots;
+    }
+    Check(all, "the built-in font has every letter");
+}
+
 int main() {
     Settings();
+    Unread();
+    Lines();
     FontFiles();
     Words();
     Keys();

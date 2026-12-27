@@ -81,6 +81,7 @@ public:
         for (; *s; ++s) w += G(f, *s).advance * k;
         return w;
     }
+    // Only ASCII: any other letter of UTF-8 is a question mark.
     float Text(const Font& f, float x, float y, float size, const char* s, Color c, Align al = Align::Left) {
         return TextN(f, x, y, size, s, Len(s), c, al);
     }
@@ -120,7 +121,8 @@ public:
             TextN(f, x, y, size, s, n, c);
             y += lineH;
             s += n;
-            while (*s == ' ' || *s == '\n') ++s;
+            while (*s == ' ') ++s;
+            if (*s == '\n') ++s;                           // only one: the next is an empty line
         }
         return y;
     }
@@ -148,6 +150,8 @@ public:
 private:
     const Glyph& G(const Font& f, char ch) const {
         const unsigned c = static_cast<unsigned char>(ch);
+        static constexpr Glyph kNothing{};
+        if ((c & 0xc0) == 0x80) return kNothing;           // goes on with a letter that has got its question mark
         if (c < 128 && (f.g[c].advance > 0)) return f.g[c];
         return f.g[static_cast<unsigned>('?')];
     }
