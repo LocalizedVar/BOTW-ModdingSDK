@@ -25,7 +25,7 @@ import game  # noqa: E402
 with open(os.path.join(ROOT, 'targets', 'switch', 'game', 'number.hpp'), encoding='utf-8') as numbers:
     COLUMNS = re.search(r'enum Column[^{]*{([^}]*)}', numbers.read())[1].count(',')       # without kNoColumn
 PC_ONLY = '--pc' in sys.argv
-ON_PC = ['arm64_test', 'pose_test', 'base_test', 'botw_test', 'calls_test', 'save_test', 'talk_test', 'ui_test']
+ON_PC = ['arm64_test', 'pose_test', 'base_test', 'botw_test', 'calls_test', 'save_test', 'talk_test', 'ui_test', 'inspector_test']
 CONSOLE_ONLY = ('base/hook.hpp', 'botw/proc.hpp', 'botw/table.hpp', 'botw/actors.hpp', 'botw/link_twin.hpp',
                 'botw/puppet.hpp')                         # need the console's compiler
 FOR_EACH_COLUMN = ['calls_test', 'save_test', 'talk_test']   # once for each version of the game
@@ -249,6 +249,18 @@ def flag_names_ok(tmp):                                    # the file for ui::In
     count, *places = struct.unpack_from('<5I', b)
     names = [b[p:b.index(b'\0', p)] for p in places[1::2]]
     good = (flag_names.yaz0(packed) == b'abcabcabc' and count == 2 and places[0] < places[2] and [zlib.crc32(n) for n in names] == places[0::2])
+    texts = b''.join(n + b'\0' for n in (b'IsGet', b'Clear'))
+    byml = b'YB\x02\0' + struct.pack('<3I', 0, 16, 0) + struct.pack('<4I', 2 << 8 | 0xC2, 16, 22, 28) + texts
+    two = [('GameData/a.bin', b'first'), ('b.bin', byml)]
+    names, files, data = b'', b'', b''
+    for name, content in two:
+        files += struct.pack('<4I', 0, 1 << 24 | len(names) // 4, len(data), len(data) + len(content))
+        names += name.encode() + bytes(4 - len(name) % 4)
+        data += content
+    start = 0x20 + len(files) + 8 + len(names)
+    head = b'SARC' + struct.pack('<HHIII', 0x14, 0xFEFF, start + len(data), start, 0x100) + b'SFAT' + struct.pack('<HHI', 12, len(two), 101)
+    archive = head + files + b'SFNT' + bytes(4) + names + data
+    good = good and flag_names.sarc(archive) == dict(two) and flag_names.names_in(byml) == [b'IsGet', b'Clear']
     print('flag_names.py: ' + ('ok' if good else 'WRONG'))
     return good
 

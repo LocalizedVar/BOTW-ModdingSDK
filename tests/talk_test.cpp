@@ -217,6 +217,104 @@ static void SayTest() {
     Check(!Find("Item_Fruit_A_Name") && !Find("Mod") && !Find("9715") && !Find(nullptr) && Find("9714"), "only our labels");
 }
 
+// The way of 1.6.0: a file of the game with ours behind it. Two groups of labels, three texts.
+static void CopyTest() {
+    struct Block { uintptr_t at; uint64_t more[2]; };
+    static uint8_t labels[256], texts[256], file[0x40], set[0x18];
+    static const Block blocks[] = {{Address(labels), {}}, {Address(texts), {}}};
+    const auto hash = [](const char* s) { uint32_t h = 0; while (*s) h = h * 0x492 + static_cast<uint8_t>(*s++); return h; };
+    constexpr const char* kTheirs[] = {"0001", "0002", "0003"};
+    static constexpr const char16_t* kWords[] = {u"One", u"Two and more", u""};
+    uint32_t at = 4 + 8 * 2;
+    Put(labels, 0, 2u);
+    for (uint32_t g = 0; g < 2; ++g) {
+        uint32_t n = 0;
+        Put(labels, 8 + 8 * g, at);
+        for (uint32_t i = 0; i < 3; ++i) {
+            if (hash(kTheirs[i]) % 2 != g) continue;
+            labels[at] = 4;
+            memcpy(labels + at + 1, kTheirs[i], 4);
+            Put(labels, at + 5, i);
+            at += 9; ++n;
+        }
+        Put(labels, 4 + 8 * g, n);
+    }
+    Put(texts, 0, 3u);
+    for (uint32_t i = 0, to = 16; i < 3; ++i) {
+        const uint32_t size = 2 * static_cast<uint32_t>(std::char_traits<char16_t>::length(kWords[i])) + 2;
+        Put(texts, 4 + 4 * i, to);
+        memcpy(texts + to, kWords[i], size);
+        to += size;
+    }
+    file[0x10] = 1;
+    Put(file, 0x18, Address(blocks));
+    Put(file, 0x20, 0);
+    Put(file, 0x24, 1);
+    Put(set, 8, Address(file));
+    SetHook.original = [](uintptr_t, const Text*) { return static_cast<const void*>(set); };
+    SizeHook.original = [](const void* s, uint32_t i) { return s == set ? 2 * static_cast<int>(std::char_traits<char16_t>::length(kWords[i])) : -1; };
+
+    // As the game does it: the group by the label, the label in it, then the size and the text.
+    const auto read = [&](const void* from, const char* label, std::u16string& out) {
+        const uintptr_t f = Field<uintptr_t>(Address(from), 8), list = Field<uintptr_t>(f, 0x18);
+        const auto* l = reinterpret_cast<const uint8_t*>(Field<uintptr_t>(list + 0x18 * Field<uint32_t>(f, 0x20), 0));
+        const auto* t = reinterpret_cast<const uint8_t*>(Field<uintptr_t>(list + 0x18 * Field<uint32_t>(f, 0x24), 0));
+        const uint32_t g = hash(label) % Field<uint32_t>(Address(l), 0);
+        const uint8_t* p = l + Field<uint32_t>(Address(l), 8 + 8 * g);
+        for (uint32_t n = Field<uint32_t>(Address(l), 4 + 8 * g); n; --n, p += 5 + p[0]) {
+            if (p[0] != strlen(label) || memcmp(p + 1, label, p[0])) continue;
+            uint32_t index;
+            memcpy(&index, p + 1 + p[0], 4);
+            const int size = OnSize(from, index);
+            out.assign(reinterpret_cast<const char16_t*>(t + Field<uint32_t>(Address(t), 4 + 4 * index)), static_cast<size_t>(size) / 2);
+            return true;
+        }
+        return false;
+    };
+    const Text name(kFlowTexts);
+    const void* const ours = OnSet(0, &name);
+    std::u16string text;
+    bool theirs = ours != set;
+    for (int i = 0; i < 3; ++i) theirs = theirs && read(ours, kTheirs[i], text) && text == kWords[i];
+    Check(theirs, "the game's own texts still come out of the copy");
+    g_Texts[kTalkLabel].Write("Hello there", 40, 3);
+    g_Texts[kFirstChoice].Write("Yes", 30, 1);
+    const bool all = read(ours, "ModTalk", text) && text == u"Hello there" && read(ours, "9711", text) && text == u"Yes" && !read(ours, "0004", text);
+    g_Texts[kFirstChoice].Write("No", 30, 1);
+    Check(all && OnSet(0, &name) == ours && read(ours, "9711", text) && text == u"No", "and ours, as they are now");
+    const Text line(kSayTexts);
+    g_Texts[0].Write("A line", 40, 3);
+    Check(read(OnSet(0, &line), "ModSay0", text) && text == u"A line", "a file with nothing but ours");
+    Check(OnSize(set, 1) == 24, "another file is the game's business");
+
+    file[0x10] = 0;
+    static uint8_t other[0x18];
+    Put(other, 8, Address(file));
+    SetHook.original = [](uintptr_t, const Text*) { return static_cast<const void*>(other); };
+    const bool letters = OnSet(0, &name) == other;
+    file[0x10] = 1;
+    Put(texts, 0, 9000u);
+    const bool many = OnSet(0, &name) == other;
+    Put(texts, 0, 7000u);                                  // more than there is room for
+    const bool large = OnSet(0, &name) == other;
+    Put(texts, 0, 3u);
+    Put(labels, 0, 0u);
+    const bool broken = OnSet(0, &name) == other;
+    Check(letters && many && large && broken, "one with other letters, too many texts or no labels is left alone");
+}
+// The way of all others: the function that finds a text. 1.0.0 has it twice.
+static void FindTest() {
+    const auto game = +[](const void*, const char*) { return Message(u"theirs", 6); };
+    FindHook.original = FindTooHook.original = game;
+    g_Texts[kTalkLabel].Write("Hello", 40, 3);
+    bool good = true;
+    for (const auto find : {OnFind, OnFindToo}) {
+        const Message a = find(nullptr, "ModTalk"), b = find(nullptr, "0001");
+        good = good && a.length == 5 && a.text == g_Texts[kTalkLabel].s && b.length == 6;
+    }
+    Check(good, "our labels have our texts, the others the game's");
+}
+
 int main(int count, char** args) {
     game::g_Column = static_cast<game::Column>(count > 1 ? args[1][0] - '0' : 0);
     setvbuf(stdout, nullptr, _IONBF, 0);
@@ -244,5 +342,7 @@ int main(int count, char** args) {
     TextTest();
     AskTest();
     SayTest();
+    if (game::Has(game::MessageSet_textSize)) CopyTest();
+    else FindTest();
     return g_Fails != 0;
 }
