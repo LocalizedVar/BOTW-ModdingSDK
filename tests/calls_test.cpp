@@ -134,11 +134,13 @@ static void Begin() {
     Put(g_Flags, game::GdtManager_sets, Address(&s_Other));
     Put(g_Flags, game::GdtManager_sets + 8, Address(&s_Set));
     if (game::Has(game::GdtManager_how)) g_Flags[game::GdtManager_how] = g_Flags[game::GdtManager_how + 1] = 1;
-    Function(game::setS32ByKey, +[](int v, const botw::Text* name, bool) { return Write(name, v); });
+    Function(game::setS32ByKey, +[](int v, const botw::Text* name, bool force) { return may(name, force) && Write(name, v); });
     Function(game::TriggerParam_setBool, +[](uintptr_t set, bool v, const botw::Text* name, bool checked, bool) {
         return may(name, !checked) && (set == kOther || Write(name, v));
     });
-    Function(game::TriggerParam_setS32, +[](uintptr_t set, int v, const botw::Text* name, bool) { return set == kOther || Write(name, v); });
+    Function(game::TriggerParam_setS32, +[](uintptr_t set, int v, const botw::Text* name, bool checked) {
+        return may(name, !checked) && (set == kOther || Write(name, v));
+    });
     Function(game::Player_setMtx, +[](uintptr_t, const botw::Matrix* to, bool, bool) { g_Moved = *to; ++g_Moves; });
     Put(g_Player, 0, Address(g_Table));
     g_Table[game::Actor_getLife / 8] = Address(reinterpret_cast<void*>(+[](uintptr_t) { return &g_Life; }));
@@ -208,6 +210,8 @@ static void LockedTest() {
     Lock(false);
     Check(!SetFlag("MapTower_07", true) && !g_Written["MapTower_07"] && ForceFlag("MapTower_07", true) && g_Written["MapTower_07"] == 1,
           "a flag of the game's own takes force");
+    Check(!SetNumber("MapTower_Number", 3) && !g_Written["MapTower_Number"] && ForceNumber("MapTower_Number", 3) && g_Written["MapTower_Number"] == 3,
+          "... and so does a number");
     Frames(20);
     Check(Rupees() == 110 && AddRupees(50) && Rupees() == 160 && OpenChest("MainField_TBox_Field_Stone_1"), "and afterwards it works");
 }

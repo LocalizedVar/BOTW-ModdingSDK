@@ -25,8 +25,8 @@ What `src/botw` has; each header says how it is used:
 | `world.hpp` | A function for every frame, Link's place, which map, where a place is in the picture, holding the game before the title |
 | `link.hpp` | Hearts, rupees, whether he glides |
 | `items.hpp` | Giving items, and how many he has |
-| `actors.hpp` | All actors: names, life, weapons, blows, what they leave behind, whether they may think |
-| `chests.hpp`, `flags.hpp` | Chests, and the flags and numbers of the save |
+| `actors.hpp` | All actors: names, life, weapons, blows, what they leave behind, whether they may think, whether Link may die |
+| `chests.hpp`, `flags.hpp` | Chests, and the flags and numbers of the save, also those only the game sets |
 | `news.hpp` | Tells when Link gets an item, finishes a shrine or a quest, beats a boss, frees a Divine Beast |
 | `talk.hpp` | A line as a monk speaks it, and messages and questions in the box people talk in |
 | `save_data.hpp` | What a mod wants to remember, kept with each save slot |

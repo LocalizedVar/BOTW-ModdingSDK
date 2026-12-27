@@ -595,6 +595,7 @@ void Step() {
                     !botw::SetFlag("IsGet_PlayerStole2", false) && !botw::SetFlag("NoSuchFlag", true) && !botw::SetNumber("NoSuchNumber", 1),
                     "whether a flag was set");
                 Say(!botw::SetFlag("MapTower_07", true) && botw::ForceFlag("MapTower_07", true), "a flag of the game's own takes force");
+                Say(!botw::SetNumber("Location_Dungeon001", 1) && botw::ForceNumber("Location_Dungeon001", 1), "and so does a number");
                 s_Rupees = botw::Rupees();
                 Say(botw::AddRupees(120) && botw::AddRupees(-20) && botw::Rupees() == s_Rupees + 100 && !botw::AddRupees(-s_Rupees - 101),
                     "rupees come and go at once, but not more than he has");

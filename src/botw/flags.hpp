@@ -12,6 +12,7 @@ bool SetFlag(const char* name, bool value);
 bool ForceFlag(const char* name, bool value);              // likewise, but also one that only the game itself sets, such as "MapTower_07"
 int GetNumber(const char* name);                           // "CurrentRupee", "MaxHartValue", ...; 0, too, if there is none
 bool SetNumber(const char* name, int value);               // likewise
+bool ForceNumber(const char* name, int value);             // also one of the game's own, such as "Location_Dungeon001"
 
 // All of them, one after the other: the yes-or-no ones (some 42,000), or the numbers (some 2,800). ui::Inspector shows which change.
 unsigned FlagCount(bool numbers);

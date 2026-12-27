@@ -71,17 +71,20 @@ int GetNumber(const char* name) {
     return set && base::Call<bool(uintptr_t, int*, const Text*, bool)>(game::TriggerParam_getS32)(set, &value, &key, false) ? value : 0;
 }
 
-bool SetNumber(const char* name, int value) {
+static bool SetNumber(const char* name, int value, bool force) {
     const Text key(name);
-    if (game::Has(game::setS32ByKey)) return base::Call<bool(int, const Text*, bool)>(game::setS32ByKey)(value, &key, false);
+    if (game::Has(game::setS32ByKey)) return base::Call<bool(int, const Text*, bool)>(game::setS32ByKey)(value, &key, force);
     const Manager m;
     if (!m.at || m.Locked()) return false;
+    const bool checked = m.Checked() && !force;
     bool ok = true;
     for (unsigned n = 0; n < m.Sets(); ++n) {
         const uintptr_t set = m.Set(n);
-        ok = set && base::Call<bool(uintptr_t, int, const Text*, bool)>(game::TriggerParam_setS32)(set, value, &key, m.Checked()) && ok;
+        ok = set && base::Call<bool(uintptr_t, int, const Text*, bool)>(game::TriggerParam_setS32)(set, value, &key, checked) && ok;
     }
     return ok;
 }
+bool SetNumber(const char* name, int value) { return SetNumber(name, value, false); }
+bool ForceNumber(const char* name, int value) { return SetNumber(name, value, true); }
 
 }  // namespace botw
