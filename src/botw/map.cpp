@@ -1,0 +1,110 @@
+#include "map.hpp"
+#include "base/hook.hpp"
+#include "proc.hpp"
+#include "text.hpp"
+#include "world.hpp"
+
+namespace botw {
+namespace {
+
+bool Same(const char* a, const char* b) {
+    while (*a && *a == *b) ++a, ++b;
+    return *a == *b;
+}
+bool Sane(float v) { return v > -20000 && v < 20000; }
+
+// ---- stamps: where the game's menus are calculated, which is not the thread of the actors ----
+struct { Stamp kind; float at[3]; } g_Stamp;               // written before g_Stamped is OnItsWay
+Stamped g_Stamped = Stamped::Nothing;
+
+Stamped Put() {
+    const uintptr_t map = base::Variable<uintptr_t>(game::var_MapData);
+    if (!map || !Field<uint8_t>(map, game::MapData_ready)) return Stamped::Failed;
+    bool room = Field<uintptr_t>(map, game::MapData_freeStamp) != 0;
+    const int count = Field<int>(map, game::MapData_stampCount);
+    const uintptr_t list = Field<uintptr_t>(map, game::MapData_stamps);
+    if (count <= 0 || count > 1000 || !list) return Stamped::Failed;
+    for (int i = 0; i < count && !room; ++i) {
+        const uintptr_t stamp = Field<uintptr_t>(list, 8 * static_cast<uint32_t>(i));
+        room = stamp && !(Field<uint32_t>(stamp, game::Stamp_flags) & game::Stamp_isUsed);
+    }
+    if (!room) return Stamped::Full;
+    // The last one is only read in 1.6.0: whether Link sets it himself.
+    base::Call<void(uintptr_t, int, const float*, bool)>(game::MapAppDataMgr_placeIconByTypeAtPos)(map, static_cast<int>(g_Stamp.kind), g_Stamp.at, false);
+    return Stamped::Yes;
+}
+base::Hook<void(uintptr_t)> g_Menus;
+void OnMenus(uintptr_t manager) {
+    g_Menus.original(manager);
+    if (__atomic_load_n(&g_Stamped, __ATOMIC_ACQUIRE) == Stamped::OnItsWay) __atomic_store_n(&g_Stamped, Put(), __ATOMIC_RELEASE);
+}
+
+// ---- fast travel goes to a place with a name: we have one of our own ----
+constexpr const char* kSpot = "ModdingSDKSpot";
+float g_Spot[3] = {};
+base::Hook<bool(uintptr_t, const Text*, float*, void*, void*)> g_Position;
+bool OnPosition(uintptr_t scenes, const Text* name, float* out, void* resource, void* type) {
+    if (!name || !name->characters || !out || !Same(name->characters, kSpot)) return g_Position.original(scenes, name, out, resource, type);
+    for (int i = 0; i < 3; ++i) { out[i] = g_Spot[i]; out[3 + i] = 0; }      // the place, and how it is turned
+    return true;
+}
+// Version 1.6.0 finds the manager by itself.
+base::Hook<bool(const Text*, float*, void*, void*)> g_Position160;
+bool OnPosition160(const Text* name, float* out, void* resource, void* type) {
+    if (!name || !name->characters || !out || !Same(name->characters, kSpot)) return g_Position160.original(name, out, resource, type);
+    return OnPosition(0, name, out, resource, type);
+}
+
+unsigned g_Hold = 0;                                       // frames he is still held at g_Spot
+void Hold() {
+    if (!g_Hold) return;
+    Matrix at;
+    if (!Link(at)) return;
+    --g_Hold;
+    for (int i = 0; i < 3; ++i) at.m[i][3] = g_Spot[i];
+    MoveLink(at);
+}
+
+}  // namespace
+
+void StartMap() {
+    if (g_Menus.original) return;
+    g_Menus.Set(game::Manager_calcFrame, OnMenus);
+    if (game::g_Column == game::k160) g_Position160.Set(game::SceneMgr_getMapPosition, OnPosition160);
+    else g_Position.Set(game::SceneMgr_getMapPosition, OnPosition);
+    StartWorld();
+    OnFrame(Hold);
+}
+
+bool PutStamp(Stamp kind, float x, float y, float z) {
+    if (__atomic_load_n(&g_Stamped, __ATOMIC_ACQUIRE) == Stamped::OnItsWay || !Sane(x) || !Sane(y) || !Sane(z)) return false;
+    g_Stamp = {kind, {x, y, z}};
+    __atomic_store_n(&g_Stamped, Stamped::OnItsWay, __ATOMIC_RELEASE);
+    return true;
+}
+Stamped LastStamp() { return __atomic_load_n(&g_Stamped, __ATOMIC_ACQUIRE); }
+
+bool MayTravel() { return !base::Call<bool()>(game::isWarpProhibited)(); }
+
+bool Warp(float x, float y, float z) {
+    Matrix at;
+    if (!Link(at) || !Sane(x) || !Sane(y) || !Sane(z)) return false;
+    const float dx = x - at.X(), dy = y - at.Y(), dz = z - at.Z(), way = dx * dx + dy * dy + dz * dz;
+    const bool isFar = way > 1000.0f * 1000.0f;
+    if (isFar && (!Same(MapType(), "MainField") || !(g_Position.original || g_Position160.original))) return false;
+    g_Spot[0] = x; g_Spot[1] = y; g_Spot[2] = z;
+    if (!isFar) {
+        g_Hold = way > 150.0f * 150.0f ? 90 : 20;
+        return true;
+    }
+    g_Hold = 0;
+    // The square it is on, "MainField/E-6": columns A to J from the west, rows 1 to 8 from the north, a kilometre each.
+    const auto cell = [](float v, int count) { const int n = static_cast<int>(v / 1000.0f); return v < 0 ? 0 : n >= count ? count - 1 : n; };
+    static char s_Square[] = "MainField/A-1";
+    s_Square[10] = static_cast<char>('A' + cell(x + 5000.0f, 10));
+    s_Square[12] = static_cast<char>('1' + cell(z + 4000.0f, 8));
+    base::Call<void(const char*, const char*, void*)>(game::startWarpDemo)(s_Square, kSpot, nullptr);
+    return true;
+}
+
+}  // namespace botw

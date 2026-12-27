@@ -104,4 +104,17 @@ inline constexpr Number MessageDialog_choices{0x318, 0x300, 0x300, 0x300}, Messa
 inline constexpr uint32_t DialogChoices_count = 0x61;      // one byte of what MessageDialog_choices leads to
 inline constexpr uint32_t kDialogWaits = 2;                // of the states: the page is there, and A goes on
 
+// Link's own numbers, the clock, the map, sounds
+inline constexpr uint32_t PlayerInfo_maxLife = 0xa0;       // float, in quarters of a heart
+// world::TimeMgr: the time of day, 360 to a day; and the next one, which it takes over by itself, less than 0: none
+inline constexpr uint32_t TimeMgr_time = 0xb8;
+inline constexpr Number TimeMgr_next{0xc0, 0xc0, 0xc0, 0xbc};
+inline constexpr Number TimeMgr_isFree{0x14e, 0x14e, 0x14e, 0x14a};              // one byte. 0: the story lets it get no later than 11 o'clock yet
+// ui::MapAppDataMgr: one byte, whether the map is there; the stamps, a count and an array; the next free one or null
+inline constexpr uint32_t MapData_ready = 0x28;
+inline constexpr Number MapData_stampCount{0x610, 0x610, 0x610, 0x4c8}, MapData_stamps{0x618, 0x618, 0x618, 0x4d0};
+inline constexpr Number MapData_freeStamp{0x650, 0x650, 0x650, 0x508};
+inline constexpr uint32_t Stamp_flags = 0x3c, Stamp_isUsed = 0x10;
+inline constexpr uint32_t UiSoundMgr_player = 0x40, SoundPlayer_user = 0x20;
+
 }  // namespace game

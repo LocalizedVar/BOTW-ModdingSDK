@@ -15,7 +15,7 @@ struct Matrix {                                            // turns and moves, a
 Matrix Standing(float x, float y, float z, float turn);    // upright, looking to `turn` (radians, 0 is +z)
 
 void StartWorld();                                         // in ModMain(), any number of times
-void OnFrame(void (*f)());                                 // once per frame of the game, before its actors move. Up to 8
+void OnFrame(void (*f)());                                 // once per frame of the game, before its actors move. Up to 16
 
 // Holds the game while it starts, before it looks for save files and shows the title: for as long as `wait` returns true.
 // It is asked once per frame, and pictures are drawn meanwhile, so a mod can show a screen of its own.

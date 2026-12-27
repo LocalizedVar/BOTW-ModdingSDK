@@ -50,7 +50,7 @@ def numbers_ok():                                          # no place twice in a
 
 def lines_ok():                                            # one thing per line: none longer than 160
     long = []
-    for top in ('src', 'targets', 'tests', 'build_tools'):
+    for top in ('src', 'targets', 'tests', 'build_tools', 'example'):
         for folder, _, names in os.walk(os.path.join(ROOT, top)):
             for name in names:
                 if name.endswith(('.cpp', '.hpp', '.py')):
@@ -91,6 +91,7 @@ with tempfile.TemporaryDirectory() as tmp:
         builds = [console.submit(empty_mod, tmp, v) for v in [sdk.VERSIONS, *((v,) for v in sdk.VERSIONS)]]
     print('\n'.join(t.result()[0] for t in tests))
     ok = all([t.result()[1] for t in tests] + [b.result() for b in builds])
+ok = subprocess.run([sys.executable, '-I', os.path.join(ROOT, 'example', 'build.py')]).returncode == 0 and ok
 ok = numbers_ok() and ok
 ok = lines_ok() and ok
 ok = ok and sdk.release_name('Randomizer', '1.1.1') == 'Randomizer-1.1.1-SWITCH-1.9.0-EMU'

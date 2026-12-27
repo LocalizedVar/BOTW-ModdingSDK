@@ -1,0 +1,14 @@
+#pragma once
+// The time of day. On the game's thread.
+
+namespace botw {
+
+void StartClock();                                         // in ModMain(), any number of times
+
+float Hour();                                              // 0 to 24, 13.5 is half past one. Less than 0: not known yet
+// From the next frame on. An hour takes a minute. Only the time changes: it doesn't count as a new day.
+// To stop the clock, set the same hour every frame.
+// False: not possible. At the beginning of a new game, on the Great Plateau, the game itself doesn't let it get later than 11.
+bool SetHour(float hour);
+
+}  // namespace botw

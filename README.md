@@ -8,8 +8,9 @@ and the build. A mod on top of it doesn't have to know where things are in the g
 | Path | What |
 |---|---|
 | `src/base` | The base. Knows nothing about any one mod |
-| `src/botw` | Calls into the game: a function for every frame, Link's place, which map, puppets (actors a mod steers), a second Link with clothes, weapons and pose (`link_twin.hpp`), chests, flags, giving items, all actors with their names, life, weapons, blows, what they leave behind, and whether they may think (`actors.hpp`), where a place is in the picture, holding the game before the title |
-| `src/ui` | Menus: letters from the game's own font, rows, boxes, keyboard |
+| `src/botw` | Calls into the game: a function for every frame, Link's place, which map, puppets (actors a mod steers), a second Link with clothes, weapons and pose (`link_twin.hpp`), chests, flags, giving items, all actors with their names, life, weapons, blows, what they leave behind, and whether they may think (`actors.hpp`), where a place is in the picture, holding the game before the title, hearts and rupees (`link.hpp`), the time of day (`clock.hpp`), stamps on the map and taking Link elsewhere (`map.hpp`), sounds (`sound.hpp`) |
+| `src/ui` | Menus: letters from the game's own font, rows, boxes, keyboard, and a page of settings that any mod can have (`settings.hpp`) |
+| `example` | A small mod to begin with |
 | `src/dev` | Steering by a file, for tests, only with `-DMOD_DEV=1` |
 | `targets/switch` | What is true for the game on the Switch, a column for each version: `game/addresses.hpp`, `game/layout.hpp` (inside the game's objects), `game/version.hpp` (how a version is recognized), `game/number.hpp` (the columns) |
 | `build_tools/sdk.py` | `build()` makes `subsdk9`, `release_name()` and `pack()` make the release |
@@ -30,15 +31,21 @@ or it is for 1.9.0 only: `sdk.build(..., versions=sdk.VERSIONS)`. In any other v
 
 ## Using it
 
-A mod has a function `void ModMain()`, which runs before the game's own main function. BOTW-Multiplayer's `mod/` is one, its `build.py` shows the build.
+A mod has a function `void ModMain()`, which runs before the game's own main function. **To begin, copy `example/`**: it has settings, hearts that come back, a clock that
+stands still, and a star on the map to come back to.
+
+1.  Copy the folder next to this one, and in its `build.py` let `SDK` lead here. `py -3.12 -I build.py` makes `build/exefs`.
+2.  Put that folder `exefs` into `load/01007EF00011E000/<a name>/` of the emulator, and switch off any other mod with a `subsdk9`: only one can run.
+3.  What went wrong is in the emulator's log, on lines that begin with the mod's name.
 
 -   Needs Python 3.12 and devkitA64 in `C:/devkitPro`; the tests need Visual C++.
 -   The Wii U has another processor and system: `src/base` would have to be written again for it, behind the same headers.
 
-## State (26 Dec 2026)
+## State (27 Dec 2026)
 
 -   Tried in the Eden emulator, in each of the five versions: drawing, buttons, holding the start, Link's place, look and pose, a place in the picture, giving items, puppets,
-    a second Link, flags, chests (opened by Link, from afar, and asking first). Never on a console.
+    a second Link, flags, chests (opened by Link, from afar, and asking first), hearts, rupees, the clock, stamps, sounds, taking Link near and far, the page of settings.
+    Never on a console.
 -   BOTW-Multiplayer and BOTW-Randomizer both build on it: after a change here, build and test both. Of the randomizer's `src/rando` nothing has moved here yet but `ui`.
 -   There is no `main.npdm` in a mod: with one that asks for 36-bit addresses the game often stopped while starting. Version 1.0.0 needs those, so in Eden it sometimes
     stops there, also without a mod; start it again. Whoever updates a mod has to delete its old folder first, or the old file stays.
@@ -52,6 +59,8 @@ A mod has a function `void ModMain()`, which runs before the game's own main fun
     Up to 32; eight were tried.
 -   `pose.hpp` needs no game: a whole pose in 405 bytes, wrong by at most 0.22 degrees and 0.25 mm.
 -   A flag of the game that is set reads as set only a few frames later.
+-   At the beginning of a new game the game itself keeps the clock from getting later than 11 (`TimeMgr_isFree`).
+-   The game's menus are calculated on another thread than its actors: stamps are put where that happens (`Manager_calcFrame`).
 -   Next: more calls, moved over from the randomizer one group at a time.
 
 ## Names of releases

@@ -1,8 +1,9 @@
-"""python -I tests/game.py <folder of an emulator> <the game's file> [versions ...] [--keep]     about two minutes for each version
+"""python -I tests/game.py <folder of an emulator> <the game's file> [versions ...] [--keep] [--from=<step>]     about two minutes for each version
 
 Builds tests/game, a mod that goes through the SDK by itself, and runs it in Eden in each version of the game. Must end with ALL OK.
 The folder has to be a copy of Eden with a `user` folder of its own, with a save in it and the updates installed: the test loads that save, moves Link
 and opens chests. Pictures of what only an eye can judge, and the logs, go to build/game. --keep: doesn't build again.
+--from=14: leaves out the steps from 2 to 13, while working on one. It doesn't count as a test of the SDK.
 """
 import ctypes
 import ctypes.wintypes as wintypes
@@ -145,10 +146,12 @@ def run(eden, game, version):
 
 
 def main():
-    args = [a for a in sys.argv[1:] if a != '--keep']
+    args = [a for a in sys.argv[1:] if not a.startswith('--')]
+    first = [a[7:] for a in sys.argv[1:] if a.startswith('--from=')]
+    defines = ['-DMOD_DEV=1', *(f'-DFIRST_STEP={int(n)}' for n in first)]
     if len(args) < 2:
         sys.exit(__doc__)
-    if '--keep' not in sys.argv and not sdk.build(OUT, 'SDKTest', [os.path.join(HERE, 'game')], defines=['-DMOD_DEV=1'], versions=sdk.VERSIONS):
+    if '--keep' not in sys.argv and not sdk.build(OUT, 'SDKTest', [os.path.join(HERE, 'game')], defines=defines, versions=sdk.VERSIONS):
         sys.exit('NOT BUILT')
     ok = []
     for v in args[2:] or sdk.VERSIONS:
@@ -158,7 +161,7 @@ def main():
             if good is not None:
                 break
         ok.append(bool(good))
-    print('ALL OK' if all(ok) else 'FAILED')
+    print('FAILED' if not all(ok) else f'ok from step {first[0]} on' if first else 'ALL OK')
     return not all(ok)
 
 

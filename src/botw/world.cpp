@@ -11,7 +11,7 @@ namespace nn::oe { void FinishStartupLogo(); }
 namespace botw {
 namespace {
 
-constexpr unsigned kMost = 8;
+constexpr unsigned kMost = 16;
 void (*g_Functions[kMost])() = {};
 unsigned g_Count = 0;
 

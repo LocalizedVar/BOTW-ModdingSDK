@@ -10,11 +10,17 @@
 #include "base/system.hpp"
 #include "botw/actors.hpp"
 #include "botw/chests.hpp"
+#include "botw/clock.hpp"
 #include "botw/flags.hpp"
 #include "botw/items.hpp"
+#include "botw/link.hpp"
 #include "botw/link_twin.hpp"
+#include "botw/map.hpp"
 #include "botw/proc.hpp"
+#include "botw/sound.hpp"
 #include "botw/world.hpp"
+#include "ui/game_font.hpp"
+#include "ui/settings.hpp"
 
 namespace {
 
@@ -25,6 +31,14 @@ void Say(bool ok, const char* what) { base::Log("TEST %s %s", ok ? "ok" : "FAIL"
 bool Equal(const char* a, const char* b) {
     while (*a && *a == *b) ++a, ++b;
     return *a == *b;
+}
+
+// Eden keeps the end of its log to itself until there is more.
+void Fill() { base::Log("FILL %s", "......................................................................................................."); }
+// tests/game.py takes a picture as soon as it reads this.
+void Look(const char* what) {
+    base::Log("LOOK %s", what);
+    for (int i = 0; i < 40; ++i) Fill();
 }
 
 // ---- the start, files, drawing: on the drawing thread ----
@@ -54,6 +68,13 @@ void Files() {
     base::DeleteFolder(kFolder);
 }
 
+constexpr const char* kThree[] = {"None", "Some", "All"};
+ui::Setting g_Settings[] = {{"first_one", "The first one", "What the first one does.", ui::kOffOn, 2},
+                            {"second_one", "The second one", "What the second one does.", kThree, 3, 1}};
+ui::SettingsPage g_Page{"SDK Test", "sd:/SDK Test page/settings.txt", g_Settings};
+ui::Canvas g_Canvas;
+std::atomic<bool> g_Loaded{false};                         // Link was there: past the title
+
 void Picture(base::screen::Size) {
     static unsigned s_Pictures = 0, s_Added = 0;
     static bool s_Files = false;
@@ -64,11 +85,14 @@ void Picture(base::screen::Size) {
         base::screen::OnReady(Late);
         s_Added = s_Pictures;
     }
-    // Eden keeps the end of its log to itself until there is more.
-    if (s_Pictures % 10 == 0) base::Log("FILL %s", ".......................................................................................................");
+    if (s_Pictures % 10 == 0) Fill();
     if (s_Added && s_Pictures == s_Added + 10) Say(g_Early == 1 && g_Late == 1, "OnReady, early and late");
-    botw::Matrix at;
-    if (g_Held >= 60 && s_Pictures % 60 == 0 && !botw::Link(at)) base::pad::Press(Mask(Button::A), 3);       // on through the title
+    if (s_Files && ui::LoadFont()) {
+        g_Canvas.Begin(ui::GameFont());
+        g_Page.Tick(g_Canvas);
+        base::screen::Draw(g_Canvas.Data(), g_Canvas.Count());
+    }
+    if (g_Held >= 60 && !g_Loaded && s_Pictures % 60 == 0) base::pad::Press(Mask(Button::A), 3);       // on through the title
 }
 
 // ---- chests ----
@@ -123,7 +147,7 @@ void Opened(const char*, const char* item) {
 botw::Matrix g_At0;
 unsigned g_Step = 0, g_Frames = 0, g_Gone = 0;             // of this step: frames with Link there, and without
 void Next() { ++g_Step; g_Frames = g_Gone = 0; }
-constexpr unsigned kLast = 14;
+constexpr unsigned kLast = 17;
 
 // ---- actors ----
 std::atomic<unsigned> g_GoneApples{0}, g_DropsAsked{0}, g_RushAsked{0};
@@ -175,6 +199,10 @@ void Step() {
         int* life = botw::Method<int*(uintptr_t)>(botw::LinkActor(), game::Actor_getLife)(botw::LinkActor());
         if (life && *life > 0 && !g_LetHimBeHurt) *life = 12;
     }
+    if (!there && g_Step == 14 && g_Frames >= 130) {       // the map is open, and the game stands still
+        if (g_Gone == 60) Look("stamps");
+        if (g_Gone == 150) base::pad::Press(Mask(Button::B), 3);
+    }
     if (!there && g_Step) {
         if (g_Gone <= 1800 || g_Step >= kLast) return;
         Say(false, "Link stays with us");
@@ -185,6 +213,7 @@ void Step() {
     switch (g_Step) {
         case 0:
             if (!there) return;
+            g_Loaded = true;
             Say(g_Held == 60, "the start was held for 60 pictures");
             ReadChests();
             base::Log("Link is there: %f %f %f in %s, %s; %u chests", g_At.X(), g_At.Y(), g_At.Z(), botw::MapType(), botw::MapName(), g_ChestCount);
@@ -209,6 +238,9 @@ void Step() {
                 return;
             }
             Say(!g_Gone, "Link is still there after a slow frame");
+#ifdef FIRST_STEP
+            g_Step = FIRST_STEP - 1;
+#endif
             return Next();
         }
         case 2: {
@@ -267,7 +299,7 @@ void Step() {
             g_Twin.Stand(at, &g_Pose);
             if (g_Frames == 240) {
                 Say(g_Twin.Here(), "the second Link is there");
-                base::Log("LOOK twin");
+                Look("twin");
             }
             if (g_Frames < 300) return;
             g_Twin.Remove();
@@ -283,7 +315,7 @@ void Step() {
                 botw::MoveLink(botw::Standing(g_Chest->x + 2, g_Chest->y + 1, g_Chest->z, -1.5f));
                 return;
             }
-            if (g_Frames == 300) base::Log("LOOK chest closed: %s", g_Chest->name);
+            if (g_Frames == 300) Look("chest closed");
             if (g_Frames < 400) return;
             if (g_Frames == 400) {
                 botw::OpenChest(g_Chest->name);
@@ -299,7 +331,7 @@ void Step() {
                 for (unsigned i = 0; i < s_Count; ++i) open += botw::ChestOpened(s_Others[i]->name);
                 base::Log("%u of %u elsewhere are open", open, s_Count);
                 Say(botw::ChestOpened(g_Chest->name) && open == s_Count && s_Count > 32 && !g_Told, "many chests are opened from afar, and nobody is told");
-                base::Log("LOOK chest open: %s", g_Chest->name);
+                Look("chest open");
             }
             if (g_Frames < 600) return;
             return Next();
@@ -361,7 +393,7 @@ void Step() {
                 at.m[1][3] += 1;                           // it falls
                 g_Thing.Make("Item_Fruit_A", at);
             }
-            if (g_Frames == 60) base::Log("LOOK apple");
+            if (g_Frames == 60) Look("apple");
             g_Thing.Update();
             if (const uintptr_t apple = g_Thing.Actor()) g_Apple = apple;
             if (g_Frames < 300 && !g_GoneApples) {
@@ -439,7 +471,11 @@ void Step() {
             };
             if (since == 40) s_At = botw::PlaceOf(s_Enemy);
             if (since == 130) {
-                Say(g_ThinkAsked > 60 && moved() < 0.1f, "an enemy that may not think stays where it is");
+                const botw::Matrix& now = botw::PlaceOf(s_Enemy);
+                base::Log("asked %u times whether it may think; it moved by %.2f %.2f %.2f", g_ThinkAsked.load(), now.X() - s_At.X(), now.Y() - s_At.Y(),
+                          now.Z() - s_At.Z());
+                // On a slope it slides a little. If it could think, it would have come at Link by now.
+                Say(g_ThinkAsked > 60 && moved() < 1.0f, "an enemy that may not think stays where it is");
                 s_At = Beside(2, 5);
                 botw::PutActor(s_Enemy, s_At);
             }
@@ -452,7 +488,92 @@ void Step() {
             Say(!g_Puppet.Actor() && g_GoneEnemies, "it is killed, and the mod is told");
             return Next();
         }
+        case 14: {                                         // hearts, money, the clock, sounds, a stamp
+            static int s_Rupees = 0;
+            static float s_Hour = 0;
+            if (g_Frames == 1) {
+                g_Puppet.Remove();
+                g_LetHimBeHurt = true;
+                const int most = botw::MostHearts();
+                Say(most >= 12 && most % 4 == 0 && botw::SetHearts(5) && botw::Hearts() == 5 && botw::SetHearts(999) && botw::Hearts() == most,
+                    "his hearts are set, and no more than he can have");
+                Say(!botw::SetMostHearts(13) && botw::SetMostHearts(most + 4) && !botw::SetMostHearts(124), "a heart more, and nothing impossible");
+                s_Rupees = botw::Rupees();
+                Say(botw::AddRupees(120) && botw::AddRupees(-20) && botw::Rupees() == s_Rupees + 100 && !botw::AddRupees(-s_Rupees - 101),
+                    "rupees come and go at once, but not more than he has");
+                s_Hour = botw::Hour();
+                Say(s_Hour >= 0 && s_Hour < 24 && !botw::SetHour(24) && botw::SetHour(s_Hour < 8 ? 9.5f : 6.5f), "the clock is set");
+                if (!botw::SetHour(15.5f)) base::Log("the story doesn't let it get late yet");
+                else botw::SetHour(s_Hour < 8 ? 9.5f : 6.5f);
+                Say(botw::PlaySound("GameStart") && !botw::PlaySound("NoSuchSoundAtAll"), "a sound, and none that doesn't exist");
+                Say(botw::PutStamp(botw::Stamp::Star, g_At.X(), g_At.Y(), g_At.Z()) && !botw::PutStamp(botw::Stamp::Star, 0, 0, 0), "a stamp is on its way");
+                base::Log("he can have %d quarters, has %d rupees, it was %f o'clock", most, s_Rupees, s_Hour);
+            }
+            if (g_Frames == 60) {
+                const float now = botw::Hour(), want = s_Hour < 8 ? 9.5f : 6.5f;
+                Say(now >= want && now < want + 0.2f, "it is that late some frames later");
+                Say(botw::Rupees() == s_Rupees + 100 && botw::GetNumber("CurrentRupee") == s_Rupees + 100, "the save has the rupees, too");
+                Say(botw::LastStamp() == botw::Stamped::Yes, "the stamp is on the map");
+                Say(botw::MayTravel(), "he may travel");
+                Look("hearts");
+            }
+            // All nine kinds in a row, to see on the map what each of them is.
+            constexpr unsigned kFirst = static_cast<unsigned>(botw::Stamp::Sword);
+            if (g_Frames >= 70 && g_Frames % 5 == 0 && g_Frames < 115) {
+                const unsigned i = (g_Frames - 70) / 5;
+                botw::PutStamp(static_cast<botw::Stamp>(kFirst + i), g_At.X() - 400 + 100 * static_cast<float>(i), g_At.Y(), g_At.Z() + 150);
+            }
+            if (g_Frames == 130) base::pad::Press(Mask(Button::Minus), 3);
+            if (g_Frames < 200) return;
+            g_LetHimBeHurt = false;
+            return Next();
+        }
+        case 15: {                                         // the page of settings, as a player uses it
+#if MOD_DEV
+            const auto hold = [](uint64_t buttons) { base::pad::Pretend(buttons, {}); };
+            const unsigned f = g_Frames;
+            hold(f < 10 ? Mask(Button::Down) | Mask(Button::A) : f >= 30 && f < 34 ? Mask(Button::Down) : f >= 50 && f < 54 ? Mask(Button::Right) :
+                 f >= 160 && f < 164 ? Mask(Button::B) : 0);
+            if (f == 20) Say(g_Page.IsOpen(), "the page of settings opens");
+            if (f == 70) {
+                Say(!g_Settings[0].Get() && g_Settings[1].Get() == 2, "right changes the row he is on");
+                Look("settings");
+            }
+            if (f < 190) return;
+            char text[64] = {};
+            size_t n = 0;
+            const bool read = base::ReadWhole("sd:/SDK Test page/settings.txt", text, sizeof(text) - 1, n);
+            Say(!g_Page.IsOpen() && read && Equal(text, "first_one=0\nsecond_one=2\n"), "it is closed, and the file has what was chosen");
+            base::DeleteFolder("sd:/SDK Test page");
+#endif
+            return Next();
+        }
+        case 16: {                                         // to another place, near and far
+            static float s_X = 0, s_Z = 0;
+            static unsigned s_Loads = 0;
+            const float x = g_At.X() - s_X, z = g_At.Z() - s_Z;
+            if (g_Frames == 1) {
+                s_X = g_At.X() + 30;
+                s_Z = g_At.Z();
+                Say(botw::Warp(s_X, g_At.Y() + 2, s_Z), "he is taken 30 metres away");
+            }
+            if (g_Frames == 15) Say(x * x + z * z < 1, "he is there");
+            if (g_Frames == 60) {                          // solid ground in front of a shrine on the other side of the map
+                s_X = 2308;
+                s_Z = -935.8f;
+                g_Gone = 0;
+                Say(Equal(botw::MapType(), "MainField") && botw::Warp(s_X, 214, s_Z), "fast travel to a place without a name");
+            }
+            if (g_Frames < 60) return;
+            s_Loads += g_Gone > 10;
+            if (g_Frames < 900 && !(s_Loads && x * x + z * z < 100 * 100 && g_Frames > 120)) return;
+            Say(s_Loads && x * x + z * z < 100 * 100, "after a loading screen he is there");
+            base::Log("he is at %f %f %f in %s", g_At.X(), g_At.Y(), g_At.Z(), botw::MapName());
+            Look("travelled");
+            return Next();
+        }
         case kLast:
+            if (g_Frames < 90) return;                     // time for the last picture
             base::Log("TEST done");
             return Next();
         default: return;
@@ -470,9 +591,11 @@ void ModMain() {
     base::screen::OnFrame(Picture);
     botw::StartWorld();
     botw::StartTwins();
+    botw::StartClock();
     for (int twice = 0; twice < 2; ++twice) {
         botw::HoldStart(Hold);
         botw::StartChests(Opened);
+        botw::StartMap();
     }
     botw::AskBeforeChests(MayOpen);
     botw::OnGone([](uintptr_t actor) {

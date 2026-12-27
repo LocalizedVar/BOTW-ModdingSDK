@@ -5,7 +5,7 @@
 #include <random>
 #include <string>
 #include <vector>
-#include "ui/widgets.hpp"
+#include "ui/settings.cpp"
 
 using namespace ui;
 using Bytes = std::vector<uint8_t>;
@@ -150,7 +150,78 @@ static void Keys() {
     Check(!strcmp(k.Text(), "a") && k.Tick(a) == k.kDone, "Delete and Done");
 }
 
+// ---- the page of settings, with a card and a controller that are pretended ----
+
+static std::string g_File;
+static bool g_CardFull = false;
+static uint64_t g_Buttons = 0;
+namespace base {
+bool FilesReady() { return true; }
+bool ReadWhole(const char*, void* to, size_t most, size_t& size) {
+    size = g_File.size() < most ? g_File.size() : most;
+    memcpy(to, g_File.data(), size);
+    return !g_File.empty();
+}
+bool WriteWhole(const char*, const void* from, size_t size) {
+    if (!g_CardFull) g_File.assign(static_cast<const char*>(from), size);
+    return !g_CardFull;
+}
+void MakeFolder(const char* path) { if (std::string(path) != "sd:/A mod") Check(false, "the folder of the file is made"); }
+namespace pad {
+bool Held(Button b) { return (g_Buttons & Mask(b)) != 0; }
+void HideAll(unsigned) {}
+}  // namespace pad
+}  // namespace base
+namespace ui {
+Pad ReadPad() {
+    const auto h = [](base::pad::Button b) { return base::pad::Held(b); };
+    Pad p{};
+    p.up = h(base::pad::Button::Up); p.down = h(base::pad::Button::Down); p.left = h(base::pad::Button::Left); p.right = h(base::pad::Button::Right);
+    p.a = h(base::pad::Button::A); p.b = h(base::pad::Button::B);
+    return p;
+}
+}  // namespace ui
+
+static void Settings() {
+    using base::pad::Button;
+    using base::pad::Mask;
+    static constexpr const char* kThree[] = {"None", "Some", "All"};
+    static Setting s[] = {{"one", "One", "", kOffOn, 2}, {"one_more", "One more", "", kThree, 3, 1}, {"last", "Last", "", kOffOn, 2, 1}};
+    const auto are = [](unsigned a, unsigned b, unsigned c) { return s[0].Get() == a && s[1].Get() == b && s[2].Get() == c; };
+    const auto read = [](const char* text) { ReadSettings(s, 3, text, strlen(text)); };
+    read("one=1\r\none_more=2\nlast=0");
+    Check(are(1, 2, 0), "settings are read, with the line ends of any editor");
+    read("one=2\none_more=11\nlast=\nlast\n=1\none_mor=0\nOne=0\nlast=x\n\n");
+    Check(are(1, 2, 0), "what makes no sense changes nothing");
+    char text[64], small[20];
+    Check(WriteSettings(s, 3, text, sizeof(text)) == 24 && !strcmp(text, "one=1\none_more=2\nlast=0\n") && !WriteSettings(s, 3, small, sizeof(small)),
+          "settings are written, or nothing at all");
+
+    Build(Pack(MakeArchive(MakeFont())));
+    static Canvas c;
+    c.Begin(&g_Fonts);
+    g_File = "one=0\n";
+    static SettingsPage page("A mod", "sd:/A mod/settings.txt", s);
+    const auto press = [&](uint64_t buttons) { g_Buttons = buttons; page.Tick(c); g_Buttons = 0; page.Tick(c); };
+    press(0);
+    Check(are(0, 2, 0) && !page.IsOpen(), "the file is read before it is ever opened");
+    press(Mask(Button::A)); press(Mask(Button::Down));
+    Check(!page.IsOpen() && are(0, 2, 0), "one button alone doesn't open it");
+    press(Mask(Button::A) | Mask(Button::Down));
+    Check(page.IsOpen() && are(0, 2, 0), "both open it, and change nothing yet");
+    press(Mask(Button::Down)); press(Mask(Button::Right));
+    Check(are(0, 0, 0) && g_File == "one=0\none_more=0\nlast=0\n" && page.NextSound() == Sfx::Decide && page.NextSound() == Sfx::None, "right, once around");
+    press(Mask(Button::Left));
+    Check(are(0, 2, 0) && g_File == "one=0\none_more=2\nlast=0\n", "left, and back");
+    g_CardFull = true;
+    press(Mask(Button::A));
+    Check(are(0, 0, 0) && g_File == "one=0\none_more=2\nlast=0\n", "a full card: it still counts until the game ends");
+    press(Mask(Button::B));
+    Check(!page.IsOpen(), "B closes it");
+}
+
 int main() {
+    Settings();
     FontFiles();
     Words();
     Keys();

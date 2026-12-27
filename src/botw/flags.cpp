@@ -39,4 +39,22 @@ void SetFlag(const char* name, bool value) {
             base::Call<bool(uintptr_t, bool, const Text*, bool, bool)>(game::TriggerParam_setBool)(set, value, &key, m.Checked(), false);
 }
 
+int GetNumber(const char* name) {
+    const Text key(name);
+    if (game::Has(game::getS32ByKey)) return base::Call<int(const Text*, bool)>(game::getS32ByKey)(&key, false);
+    const Manager m;
+    const uintptr_t set = m.at ? m.Set(1) : 0;
+    int value = 0;
+    return set && base::Call<bool(uintptr_t, int*, const Text*, bool)>(game::TriggerParam_getS32)(set, &value, &key, m.Checked()) ? value : 0;
+}
+
+void SetNumber(const char* name, int value) {
+    const Text key(name);
+    if (game::Has(game::setS32ByKey)) { base::Call<bool(int, const Text*, bool)>(game::setS32ByKey)(value, &key, false); return; }
+    const Manager m;
+    if (!m.at || m.Locked()) return;
+    for (unsigned n = 0; n < m.Sets(); ++n)
+        if (const uintptr_t set = m.Set(n)) base::Call<bool(uintptr_t, int, const Text*, bool)>(game::TriggerParam_setS32)(set, value, &key, m.Checked());
+}
+
 }  // namespace botw
