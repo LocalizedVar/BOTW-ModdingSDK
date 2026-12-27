@@ -40,8 +40,10 @@ def files_in(folders, ends):
 def build_id(out, name, sources, include=(), defines=(), target='switch', versions=DEFAULT):
     """Tells one build from the next, a test build (defines) from a normal one; the same sources always give the same."""
     seen = hashlib.sha256(repr((name, tuple(versions), tuple(defines))).encode())
-    files = files_in([os.path.join(ROOT, 'src'), *map(os.path.abspath, sources), os.path.join(ROOT, 'targets', target)], ('.cpp', '.hpp', '.S'))
-    files += [f for f in files_in(map(os.path.abspath, include), ('.hpp', '.h', '.inc')) if not f.startswith(out + os.sep) and f not in files]
+    headers = ('.hpp', '.h', '.inc')
+    files = files_in([os.path.join(ROOT, 'src'), *map(os.path.abspath, sources), os.path.join(ROOT, 'targets', target)], ('.cpp', '.S', *headers))
+    files += [f for f in files_in(map(os.path.abspath, include), headers) if not f.startswith(out + os.sep) and f not in files]
+    files += [os.path.join(HERE, f) for f in ('sdk.py', 'nso.py', 'module.ld', 'exports.txt')]       # the compiler's options are in the first
     for f in files:
         seen.update(os.path.basename(f).encode() + open(f, 'rb').read())
     return seen.hexdigest()[:8]
@@ -54,6 +56,10 @@ def build(out, name, sources, include=(), defines=(), target='switch', versions=
     out = os.path.abspath(out)
     os.makedirs(os.path.join(out, 'obj'), exist_ok=True)
     os.makedirs(os.path.join(out, 'exefs'), exist_ok=True)
+    # The old module: when this build fails nobody shall test or pack that one. And main.npdm, which the SDK made up to 1.0.0; why it doesn't: README.
+    for old in ('subsdk9', 'main.npdm'):
+        if os.path.exists(os.path.join(out, 'exefs', old)):
+            os.remove(os.path.join(out, 'exefs', old))
     folders = [os.path.join(ROOT, 'src'), *map(os.path.abspath, sources)]
     number = build_id(out, name, sources, include, defines, target, versions)
     names = [f'-DMOD_NAME="{name}"', f'-DMOD_MODULE="{name.lower()}"', f'-DBUILD_ID=0x{number}u',
@@ -81,11 +87,6 @@ def build(out, name, sources, include=(), defines=(), target='switch', versions=
         return False
     module = nso.make(open(elf, 'rb').read())
     open(os.path.join(out, 'exefs', 'subsdk9'), 'wb').write(module)
-    # No main.npdm: Eden doesn't ask for the rights in it, and one file can't fit all versions. 1.0.0 needs 36-bit addresses, and with those Eden
-    # stops while starting, about every second time; the later ones have 39. Up to SDK 1.0.0 there was one, so an old build folder still has it.
-    old = os.path.join(out, 'exefs', 'main.npdm')
-    if os.path.exists(old):
-        os.remove(old)
     print(f'{name}: subsdk9 {len(module)} bytes')
     return True
 
