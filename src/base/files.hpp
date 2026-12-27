@@ -44,11 +44,12 @@ namespace base {
 
 void StartFiles();                             // before the game's main function
 bool FilesReady();                             // nn::fs works and "sd:" is there
+bool GameFilesReady();                         // nn::fs works, for the game's own files ("content:"). There may be no SD card
 
 // The whole file, or its first `most` bytes. False if there is none.
 bool ReadWhole(const char* path, void* to, size_t most, size_t& size);
-// Creates or replaces the file. The new content is written to "<path>.new" first and then takes the old one's place, so a crash loses at most one of
-// the two; ReadWhole() takes "<path>.new" if only that is left.
+// Creates or replaces the file. The new content is written to "<path>.part" and is called "<path>.new" once it is whole; then it takes the old one's
+// place. So wherever a crash comes, the old content or the new one is there: ReadWhole() takes "<path>.new" if there is no file.
 bool WriteWhole(const char* path, const void* from, size_t size);
 void MakeFolder(const char* path);
 void DeleteFolder(const char* path);                       // with all that is in it

@@ -29,6 +29,7 @@ template <class T> T Get(const T& v) { return __atomic_load_n(&v, __ATOMIC_RELAX
 template <class T> void Put(T& v, T to) { __atomic_store_n(&v, to, __ATOMIC_RELAXED); }
 
 uint64_t g_Buttons = 0, g_Left = 0, g_Right = 0;           // the sticks: x and y in one, so both are from the same poll
+unsigned g_From = 0;                           // which controller they are of; 0 none
 unsigned g_AllFor = 0;
 uint64_t g_HideMask = 0, g_PressMask = 0;
 unsigned g_HideFor = 0, g_PressFor = 0;
@@ -53,9 +54,25 @@ void Read(const uint64_t& stick, float& x, float& y) {
     y = static_cast<float>(iy) / 32767.0f;
 }
 
-void Pass(State* states, int count, uint32_t id) {
+// The game asks for each style of controller by itself. One that isn't there says nothing about the others.
+template <class T> constexpr unsigned kStyle = 0;
+template <> constexpr unsigned kStyle<nn::hid::NpadHandheldState> = 1;
+template <> constexpr unsigned kStyle<nn::hid::NpadJoyDualState> = 2;
+template <> constexpr unsigned kStyle<nn::hid::NpadFullKeyState> = 3;
+
+void Pass(State* states, int count, uint32_t id, unsigned style) {
     constexpr uint32_t kFirstPlayer = 0, kHandheld = 0x20, kConnected = 1;
-    if (count <= 0 || (id != kFirstPlayer && id != kHandheld) || !(states[0].attributes & kConnected)) return;
+    if (count <= 0 || (id != kFirstPlayer && id != kHandheld)) return;
+    const unsigned from = id << 2 | style;
+    if (!(states[0].attributes & kConnected)) {
+        if (Get(g_From) != from) return;
+        Put(g_From, 0u);                                   // it is gone, and nothing on it is held any more
+        Put(g_Buttons, uint64_t{0});
+        Put(g_Left, uint64_t{0});
+        Put(g_Right, uint64_t{0});
+        return;
+    }
+    Put(g_From, from);
 #if MOD_DEV
     const uint64_t pretendLeft = Get(g_PretendLeft), pretendRight = Get(g_PretendRight);
     for (int i = 0; i < count; ++i) {
@@ -80,7 +97,7 @@ void Pass(State* states, int count, uint32_t id) {
 template <class T>
 int OnGetStates(T* out, int count, const uint32_t& id) {
     const int got = nn::hid::GetNpadStates(out, count, id);
-    Pass(out, count, id);
+    Pass(out, count, id, kStyle<T>);
     return got;
 }
 
@@ -88,7 +105,7 @@ int OnGetStates(T* out, int count, const uint32_t& id) {
 template <class T>
 void OnGetState(T* out, const uint32_t& id) {
     nn::hid::GetNpadStates(out, 1, id);
-    Pass(out, 1, id);
+    Pass(out, 1, id, kStyle<T>);
 }
 template <class T>
 void Replace(uint32_t slot) {

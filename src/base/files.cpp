@@ -43,20 +43,34 @@ bool Allowed(const char* path) {
     return sd ? state == 2 : state >= 2;
 }
 
-struct NewPath {                               // "<path>.new"
-    char s[512];
+// Beside a file there may be "<path>.part", which is still being written, and "<path>.new", which is whole and about to take the file's place.
+struct Beside {
+    char part[512], fresh[512];
     bool fits;
-    explicit NewPath(const char* path) {
-        constexpr char kEnd[] = ".new";
+    explicit Beside(const char* path) {
+        constexpr char kPart[] = ".part", kNew[] = ".new";
         const size_t n = __builtin_strlen(path);
-        fits = n + sizeof(kEnd) <= sizeof(s);
+        fits = n + sizeof(kPart) <= sizeof(part);
         if (!fits) return;
-        __builtin_memcpy(s, path, n);
-        __builtin_memcpy(s + n, kEnd, sizeof(kEnd));
+        __builtin_memcpy(part, path, n);
+        __builtin_memcpy(part + n, kPart, sizeof(kPart));
+        __builtin_memcpy(fresh, path, n);
+        __builtin_memcpy(fresh + n, kNew, sizeof(kNew));
     }
 };
 
-bool WriteNew(const char* path, const void* from, size_t size) {
+bool Exists(const char* path) {
+    nn::fs::FileHandle file{};
+    if (nn::fs::OpenFile(&file, path, nn::fs::kOpenRead)) return false;
+    nn::fs::CloseFile(file);
+    return true;
+}
+// Ends what a crash has interrupted: a new file that is all there is takes its place. False if that can't be done.
+bool Settle(const char* path, const Beside& beside) {
+    return Exists(path) || !Exists(beside.fresh) || nn::fs::RenameFile(beside.fresh, path) == 0;
+}
+
+bool WritePart(const char* path, const void* from, size_t size) {
     nn::fs::DeleteFile(path);                  // left over from a crash; usually there is none
     nn::fs::FileHandle file{};
     if (nn::fs::CreateFile(path, static_cast<long>(size))) return false;
@@ -82,14 +96,15 @@ void RedirectFiles(RedirectFunction redirect, CommitFunction commit) {
     ReplaceImport(game::slot_CommitSaveData, OnCommit);
 }
 bool FilesReady() { return __atomic_load_n(&g_State, __ATOMIC_ACQUIRE) == 2; }
+bool GameFilesReady() { return __atomic_load_n(&g_State, __ATOMIC_ACQUIRE) >= 2; }
 
 bool ReadWhole(const char* path, void* to, size_t most, size_t& size) {
     size = 0;
     nn::fs::FileHandle file{};
     if (!Allowed(path)) return false;
     if (nn::fs::OpenFile(&file, path, nn::fs::kOpenRead)) {
-        const NewPath left(path);              // WriteWhole was stopped between deleting the old one and renaming the new one
-        if (!left.fits || nn::fs::OpenFile(&file, left.s, nn::fs::kOpenRead)) return false;
+        const Beside beside(path);             // WriteWhole was stopped between deleting the old one and renaming the new one
+        if (!beside.fits || nn::fs::OpenFile(&file, beside.fresh, nn::fs::kOpenRead)) return false;
     }
     long length = 0;
     bool ok = nn::fs::GetFileSize(&length, file) == 0 && length >= 0;
@@ -103,14 +118,16 @@ bool ReadWhole(const char* path, void* to, size_t most, size_t& size) {
 }
 
 bool WriteWhole(const char* path, const void* from, size_t size) {
-    const NewPath fresh(path);
-    if (!Allowed(path) || !fresh.fits) return false;
-    if (!WriteNew(fresh.s, from, size)) {
-        nn::fs::DeleteFile(fresh.s);           // half of it is of no use to ReadWhole
+    const Beside beside(path);
+    if (!Allowed(path) || !beside.fits || !Settle(path, beside)) return false;
+    if (!WritePart(beside.part, from, size)) {
+        nn::fs::DeleteFile(beside.part);       // half of it is of no use to anyone
         return false;
     }
+    nn::fs::DeleteFile(beside.fresh);          // older than the file itself, if there is one
+    if (nn::fs::RenameFile(beside.part, beside.fresh)) return false;
     nn::fs::DeleteFile(path);                  // fails if there is none yet: fine
-    return nn::fs::RenameFile(fresh.s, path) == 0;
+    return nn::fs::RenameFile(beside.fresh, path) == 0;
 }
 
 void MakeFolder(const char* path) {
@@ -119,8 +136,24 @@ void MakeFolder(const char* path) {
 
 void DeleteFolder(const char* path) { if (Allowed(path)) nn::fs::DeleteDirectoryRecursively(path); }
 
-bool RemoveFile(const char* path) { return Allowed(path) && nn::fs::DeleteFile(path) == 0; }
-bool MoveFile(const char* from, const char* to) { return Allowed(from) && Allowed(to) && nn::fs::RenameFile(from, to) == 0; }
+bool RemoveFile(const char* path) {
+    const Beside beside(path);
+    if (!Allowed(path)) return false;
+    bool there = false;
+    if (beside.fits) {                         // the file itself goes last, or what is beside it would stand in for it
+        nn::fs::DeleteFile(beside.part);
+        there = nn::fs::DeleteFile(beside.fresh) == 0;
+    }
+    if (nn::fs::DeleteFile(path) == 0) return true;
+    return there && !Exists(path);
+}
+bool MoveFile(const char* from, const char* to) {
+    const Beside a(from), b(to);
+    if (!Allowed(from) || !Allowed(to) || !a.fits || !b.fits || !Settle(from, a) || !Settle(to, b) || !Exists(from) || Exists(to)) return false;
+    nn::fs::DeleteFile(a.fresh);               // one that is older than the file must not stand in for it at either place
+    nn::fs::DeleteFile(b.fresh);
+    return nn::fs::RenameFile(from, to) == 0;
+}
 
 void ListFiles(const char* folder, void (*each)(void*, const char*), void* context) {
     nn::fs::DirectoryHandle handle{};

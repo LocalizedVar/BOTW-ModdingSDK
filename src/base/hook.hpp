@@ -58,7 +58,8 @@ bool ReplaceImport(uint32_t slot, R (*ours)(A...)) { return detail::ReplaceSlot(
 //   ...
 //   base::WatchPlace(game::place_goodsCounted, OnCount);
 //
-// Ours runs before that instruction, and may change every register but sp. One handler can serve many places: r.which.
+// Ours runs before that instruction, and may change every register but sp. One handler can serve many places: r.which. Asked for a second time with the
+// same three it does nothing. False (and logged) where the instruction loads a vector from an address next to the code: it can't be moved from there.
 struct Registers {
     struct Vector { uint64_t low, high; } v[32];
     uint64_t low[16];                          // x0 to x15

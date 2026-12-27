@@ -102,6 +102,8 @@ bool ReplaceSlot(uint32_t offset, void* to) {
 bool WatchPlace(uint32_t offset, void (*ours)(Registers&), uint16_t which) {
     if (!game::Has(offset)) return false;
     static unsigned s_Used = 0;
+    static struct { uint32_t offset; void (*ours)(Registers&); uint16_t which; } s_Set[kPlaces];
+    for (unsigned i = 0; i < s_Used; ++i) if (s_Set[i].offset == offset && s_Set[i].ours == ours && s_Set[i].which == which) return true;
     const uintptr_t at = At(offset);
     const char* why = nullptr;
     if (s_Used >= kPlaces) why = "no stub left";
@@ -121,12 +123,13 @@ bool WatchPlace(uint32_t offset, void (*ours)(Registers&), uint16_t which) {
         words[10] = 0xA8C17BFD; words[11] = 0x14000005;
         const bool near = arm64::Branch(call, stub + 16, reinterpret_cast<uintptr_t>(g_SaveAndCall));
         words[4] = call | 0x80000000u;                                 // b -> bl
-        if (!near || !arm64::MoveInstruction(moved, first, at, stub + 64) || !arm64::Branch(jump, at, stub)) why = "its instruction can't be moved";
+        if (arm64::TakesX17(first)) why = "its instruction can't be moved without x17, which may be in use";
+        else if (!near || !arm64::MoveInstruction(moved, first, at, stub + 64) || !arm64::Branch(jump, at, stub)) why = "its instruction can't be moved";
         else {
             for (unsigned i = 0; i < arm64::kStubWords; ++i) words[16 + i] = moved[i];
             if (!WriteProtected(stub, words, sizeof(words))) why = "our code can't be written";
             else {
-                ++s_Used;
+                s_Set[s_Used++] = {offset, ours, which};
                 if (!WriteProtected(at, &jump, sizeof(jump))) why = "the game's code can't be written";
             }
         }

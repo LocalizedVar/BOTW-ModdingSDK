@@ -20,14 +20,19 @@ constexpr unsigned long kStack = 0x20000;
 constexpr int kPriority = 20;                              // 0 to 31, 16 is usual: the game goes first
 alignas(0x1000) uint8_t g_Stacks[kMaxThreads][kStack];
 nn::os::ThreadType g_Threads[kMaxThreads];
-unsigned g_Used = 0;
+bool g_Used[kMaxThreads] = {};
 
 }  // namespace
 
 bool StartThread(void (*run)(void*), void* with, const char* name) {
-    const unsigned i = __atomic_fetch_add(&g_Used, 1u, __ATOMIC_RELAXED);
-    const uint32_t rc = i < kMaxThreads ? nn::os::CreateThread(&g_Threads[i], run, with, g_Stacks[i], kStack, kPriority) : ~0u;
-    if (rc) {
+    unsigned i = 0;
+    for (bool no = false; i < kMaxThreads && !__atomic_compare_exchange_n(&g_Used[i], &no, true, false, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED); no = false) ++i;
+    if (i == kMaxThreads) {
+        Log("thread %s not started: there is only room for %u", name, kMaxThreads);
+        return false;
+    }
+    if (const uint32_t rc = nn::os::CreateThread(&g_Threads[i], run, with, g_Stacks[i], kStack, kPriority)) {
+        __atomic_store_n(&g_Used[i], false, __ATOMIC_RELEASE);         // it may be tried again
         Log("thread %s not started (%x)", name, rc);
         return false;
     }

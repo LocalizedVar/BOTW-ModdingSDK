@@ -21,6 +21,9 @@ constexpr bool Branch(uint32_t& out, uint64_t from, uint64_t to) {
 
 inline constexpr unsigned kStubWords = 8;
 
+// Whether moving it takes x17, which is free between functions, but not inside one: a vector loaded from an address next to the code.
+constexpr bool TakesX17(uint32_t instruction) { return (instruction & 0x3F000000u) == 0x1C000000u && instruction >> 30 != 3; }
+
 // Fills `out` (it will run at `stubAt`, which is a multiple of 8) with code that does
 // what `instruction` did at `at` and goes on behind it. Words 6 and 7 can hold an
 // address. False if this can't be done.
@@ -61,9 +64,11 @@ constexpr bool MoveInstruction(uint32_t (&out)[kStubWords], uint32_t instruction
         if (vector && size == 3) return false;
         constant(at + static_cast<uint64_t>(Signed(i >> 5 & 0x7FFFF, 19) * 4));
         if (!vector && size == 3) { out[0] = kNop; return goOn(1); }              // prfm: only a hint
-        loadConstant(0, 17);                                    // x17 is free between functions
-        if (vector) out[1] = (size == 0 ? 0xBD400000u : size == 1 ? 0xFD400000u : 0x3DC00000u) | 17u << 5 | reg;
-        else out[1] = (size == 0 ? 0xB9400000u : size == 1 ? 0xF9400000u : 0xB9800000u) | 17u << 5 | reg;
+        if (!vector && reg == 31) { out[0] = kNop; return goOn(1); }              // into the register that is always 0
+        const uint32_t by = vector ? 17 : reg;                  // the register it loads holds the address meanwhile; a vector can't
+        loadConstant(0, by);
+        if (vector) out[1] = (size == 0 ? 0xBD400000u : size == 1 ? 0xFD400000u : 0x3DC00000u) | by << 5 | reg;
+        else out[1] = (size == 0 ? 0xB9400000u : size == 1 ? 0xF9400000u : 0xB9800000u) | by << 5 | reg;
         return goOn(2);
     }
     out[0] = i;                                                 // doesn't care where it is
