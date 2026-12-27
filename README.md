@@ -8,7 +8,7 @@ and the build. A mod on top of it doesn't have to know where things are in the g
 | Path | What |
 |---|---|
 | `src/base` | The base. Knows nothing about any one mod |
-| `src/botw` | Calls into the game: a function for every frame, Link's place, which map, puppets (actors a mod steers), a second Link with clothes, weapons and pose (`link_twin.hpp`), chests, flags, giving items, all actors with their names, life, weapons, blows, what they leave behind, and whether they may think (`actors.hpp`), where a place is in the picture, holding the game before the title, hearts and rupees (`link.hpp`), the time of day (`clock.hpp`), stamps on the map and taking Link elsewhere (`map.hpp`), sounds (`sound.hpp`) |
+| `src/botw` | Calls into the game: a function for every frame, Link's place, which map, puppets (actors a mod steers), a second Link with clothes, weapons and pose (`link_twin.hpp`), chests, flags, giving items, all actors with their names, life, weapons, blows, what they leave behind, and whether they may think (`actors.hpp`), where a place is in the picture, holding the game before the title, hearts, rupees and whether he glides (`link.hpp`), the time of day, also passing as if Link had waited (`clock.hpp`), the weather (`weather.hpp`), stamps on the map and taking Link elsewhere (`map.hpp`), sounds (`sound.hpp`) |
 | `src/ui` | Menus: letters from the game's own font, rows, boxes, keyboard, and a page of settings that any mod can have (`settings.hpp`) |
 | `example` | A small mod to begin with |
 | `src/dev` | Steering by a file, for tests, only with `-DMOD_DEV=1` |
