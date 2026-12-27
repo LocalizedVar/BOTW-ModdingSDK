@@ -95,6 +95,10 @@ inline constexpr Number Actor_getDamageMgr{0x3f8, 0x3f8, 0x3f8, 0x3f0};
 inline constexpr Number Player_isAttackActive{0x460, 0x460, 0x460, 0x448}, Player_isGuard{0x530, 0x530, 0x530, 0x518};
 inline constexpr uint32_t DamageMgr_addDamage = 0x178;
 
+// gdt::TriggerParam: how many yes-or-no flags and whole numbers there are, and where, each list in the order of their hashes. Flag_: in its table
+inline constexpr uint32_t TriggerParam_bools = 0x8, TriggerParam_boolList = 0x10, TriggerParam_numbers = 0x18, TriggerParam_numberList = 0x20;
+inline constexpr uint32_t Flag_getHash = 0x10, Flag_getName = 0x60, Flag_getValue = 0x88;
+
 // Cutscenes and what people say
 inline constexpr uint32_t EventPlayer_event = 0x8, EventPlayer_skipState = 0x10;  // 0: can't be skipped, 1 and 4: can be, 2: the game asks, 3: skipped
 inline constexpr uint32_t Event_flags = 0x340, Event_skippedBit = 37;             // 64 bits
@@ -103,6 +107,21 @@ inline constexpr uint8_t kFlushAll = 2;
 inline constexpr Number MessageDialog_choices{0x318, 0x300, 0x300, 0x300}, MessageDialog_state{0x368, 0x350, 0x350, 0x350};
 inline constexpr uint32_t DialogChoices_count = 0x61;      // one byte of what MessageDialog_choices leads to
 inline constexpr uint32_t kDialogWaits = 2;                // of the states: the page is there, and A goes on
+inline constexpr uint32_t DialogResult_answer = 0x98;      // which choice was taken in the last box that closed, -1: none
+// evt::Manager. _running: a byte, not for all kinds of events. _state, bit 8: the last one didn't start.
+// EventMetadata_part: of 1.6.0, an object of its own to be deleted
+inline constexpr uint32_t EventMgr_running = 0x1d128, EventMetadata_part = 0x148;
+inline constexpr Number EventMgr_state{kAbsent, kAbsent, 0x1d2f4, kAbsent};
+// eui::ScreenMgr, and the number of the screen with what a monk says
+inline constexpr uint32_t ScreenMgr_count = 0x28, ScreenMgr_screens = 0x30;
+inline constexpr Number kScreenDungeonMessage{0x26, 0x26, 0x26, 0x24};
+inline constexpr Number DungeonMessage_state{0x314, 0x2fc, 0x2fc, 0x2fc};
+inline constexpr uint32_t kDungeonMessageSilent = 3;
+
+// An event flow file (BFEVFL) that is ready for use: all places in it are addresses
+inline constexpr uint32_t FlowFile_count = 0x20, FlowFile_list = 0x28;
+inline constexpr uint32_t Flowchart_eventCount = 0x16, Flowchart_name = 0x20, Flowchart_events = 0x30;
+inline constexpr uint32_t Event_size = 0x28, Event_type = 0x8, Event_next = 0xa, Event_params = 0x10, Event_cases = 0x18; // _next: of a switch how many
 
 // Link's own numbers, the clock, the map, sounds
 inline constexpr Number Player_gliding{0xced, 0xced, 0xced, 0xbdd};               // act::PlayerBase, what isParagliderOut() reads: one byte

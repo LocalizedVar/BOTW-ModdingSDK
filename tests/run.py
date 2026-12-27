@@ -24,7 +24,8 @@ import game  # noqa: E402
 with open(os.path.join(ROOT, 'targets', 'switch', 'game', 'number.hpp'), encoding='utf-8') as numbers:
     COLUMNS = re.search(r'enum Column[^{]*{([^}]*)}', numbers.read())[1].count(',')       # without kNoColumn
 PC_ONLY = '--pc' in sys.argv
-ON_PC = ['arm64_test', 'pose_test', 'base_test', 'botw_test', 'calls_test', 'save_test', 'ui_test']
+ON_PC = ['arm64_test', 'pose_test', 'base_test', 'botw_test', 'calls_test', 'save_test', 'talk_test', 'ui_test']
+FOR_EACH_COLUMN = ['calls_test', 'save_test', 'talk_test']   # once for each version of the game
 
 vc = sorted(glob.glob(r'C:\Program Files*\Microsoft Visual Studio\*\*\VC\Auxiliary\Build\vcvars64.bat'))
 if not vc:
@@ -38,7 +39,7 @@ def on_pc(name, tmp):                                      # builds and runs tes
                 f'/I "{ROOT}\\src" "/I{ROOT}\\targets\\switch" "{HERE}\\{name}.cpp" /Fe:"{tmp}\\{name}.exe" /Fo:"{tmp}\\\\"\n')
     r = subprocess.run(['cmd', '/c', bat], capture_output=True, text=True, cwd=tmp)
     if r.returncode == 0:
-        runs = [[], *([str(column)] for column in range(1, COLUMNS))] if name in ('calls_test', 'save_test') else [[]]       # one for each version of the game
+        runs = [[], *([str(column)] for column in range(1, COLUMNS))] if name in FOR_EACH_COLUMN else [[]]
         done = [subprocess.run([os.path.join(tmp, name + '.exe'), *args], capture_output=True, text=True) for args in runs]
         r = next((d for d in done if d.returncode), done[0])
         if r is not done[0]:

@@ -148,7 +148,7 @@ def run(eden, game, version):
             program.wait()
         put_back(user)
     shutil.copy(log, os.path.join(OUT, f'{version}.log'))
-    if CRASH in text and version == '1.0.0' and 'drawing is ready' not in text:
+    if CRASH in text and version == '1.0.0' and ('drawing is ready' not in text or 'CreateThread' in text):       # the game can't start a thread
         print(f'-- {version}: Eden stopped while starting, once more')
         return None
     lines = [m[1] for m in re.finditer(r'\[SDKTest\] (?!FILL)(.*)', text)]

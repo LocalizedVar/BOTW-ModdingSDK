@@ -190,6 +190,7 @@ inline constexpr Number var_WorldMgr{0x1e57580, 0x1cf5d00, 0x2ce1e30, 0x22fd758}
 inline constexpr Number var_MapData{0x1e17ef8, 0x1cb6680, 0x2ca63b0, 0x22bb7c0}; // ui map data instance pointer (stamps)
 inline constexpr Number var_PauseMenuDataMgr{0x1e18570, 0x1cb6cf8, 0x2ca6d50, 0x22bbe10};
 inline constexpr Number var_ScreenMgr{0x1e374b8, 0x1cd5c38, 0x2cc2490, 0x22dc798};
+inline constexpr Number var_DialogResult{0x1e56288, 0x1cf4a08, 0x2ce0ba8, 0x22fc310}; // what the box people talk in leaves behind for the event
 inline constexpr Number var_EventMgr{0x1e3a638, 0x1cd8db8, 0x2cc56d8, 0x22def10};
 inline constexpr Number var_GdtManager{0x1e3b188, 0x1cd9908, 0x2cc5fe8, 0x22df9e8};
 inline constexpr Number var_UiSoundMgr{0x1e95920, 0x1d340a0, 0x2d20098, 0x232fbb0};

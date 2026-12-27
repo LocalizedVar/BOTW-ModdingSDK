@@ -16,8 +16,11 @@
 #include "botw/link.hpp"
 #include "botw/link_twin.hpp"
 #include "botw/map.hpp"
+#include "botw/news.hpp"
 #include "botw/proc.hpp"
+#include "botw/save_data.hpp"
 #include "botw/sound.hpp"
+#include "botw/talk.hpp"
 #include "botw/world.hpp"
 #include "ui/game_font.hpp"
 #include "ui/settings.hpp"
@@ -148,7 +151,7 @@ void Opened(const char*, const char* item) {
 botw::Matrix g_At0;
 unsigned g_Step = 0, g_Frames = 0, g_Gone = 0;             // of this step: frames with Link there, and without
 void Next() { ++g_Step; g_Frames = g_Gone = 0; }
-constexpr unsigned kLast = 18;
+constexpr unsigned kLast = 21, kSaves = 17, kTalk = 19, kDies = 20;
 
 // ---- actors ----
 std::atomic<unsigned> g_GoneApples{0}, g_DropsAsked{0}, g_RushAsked{0};
@@ -192,6 +195,59 @@ bool GoAndOpen(bool done) {
     return false;
 }
 
+// ---- what the mod keeps in the save, and what it hears ----
+std::atomic<uint32_t> g_Mark{0}, g_Saved{0}, g_Loads{0}, g_LoadedMark{0}, g_How{99};       // g_Mark is what is kept
+uint32_t PutMark(uint8_t* to, uint32_t) {
+    const uint32_t mark = g_Mark;
+    __builtin_memcpy(to, &mark, 4);
+    g_Saved = mark;
+    return 4;
+}
+void GotMark(botw::Kept how, uint32_t, const uint8_t* data, uint32_t size) {
+    uint32_t mark = 0;
+    if (how == botw::Kept::Read && size == 4) __builtin_memcpy(&mark, data, 4);
+    g_LoadedMark = mark;
+    g_How = static_cast<uint32_t>(how);
+    ++g_Loads;
+}
+unsigned g_Heard[5] = {}, g_Apples = 0;
+void Hear(const botw::News& n) {
+    ++g_Heard[static_cast<unsigned>(n.what)];
+    base::Log("news %u: %s, %d", static_cast<unsigned>(n.what), n.name, n.count);
+    if (n.what == botw::Happened::Item && Equal(n.name, "Item_Fruit_A")) g_Apples += static_cast<unsigned>(n.count);
+}
+
+// Answers three boxes with the controller. Every frame, whether Link moves meanwhile or not. True when it is done.
+int g_Answer = 99;
+bool TalkStep() {
+    static unsigned s_Frame = 0, s_Box = 0, s_Since = 0;
+    constexpr const char* kAnswers[] = {"The first", "The second", "The third"};
+    constexpr const char* kShots[] = {"ask three", "ask two", "ask none"};
+    constexpr unsigned kCounts[] = {3, 2, 0};
+    const auto answered = [](int a) { g_Answer = a; };
+    if (++s_Frame == 30)
+        Say(botw::Say("A line over the game, which is long enough to be broken into two.") && !botw::Say("Another"), "a line is said, one at a time");
+    if (s_Frame == 110) Look("line");
+    if (s_Frame < 300) return false;
+    if (s_Box == 3) return true;
+    if (!s_Since) {
+        g_Answer = 99;
+        const char* const text = s_Box == 2 ? "Only a message: \xc3\xa4\xc3\xb6\xc3\xbc." : "Which one of them do you want to have, now that you can choose?";
+        Say(botw::Ask(text, kAnswers, kCounts[s_Box], answered) && botw::Asking(), "a box is asked for");
+    }
+    ++s_Since;
+    if (s_Since == 170) Look(kShots[s_Box]);
+    if (s_Since == 200 && s_Box == 0) base::pad::Press(Mask(Button::Down), 3);
+    if (s_Since >= 230 && s_Since % 60 == 50) base::pad::Press(Mask(s_Box == 1 ? Button::B : Button::A), 3);
+    if (botw::Asking() && s_Since < 1200) return false;
+    base::Log("box %u: answer %d after %u frames", s_Box, g_Answer, s_Since);
+    constexpr const char* kWhat[] = {"down and A: the second answer", "B: the last answer", "a message, and A"};
+    Say(g_Answer == (s_Box == 2 ? 0 : 1), kWhat[s_Box]);
+    ++s_Box;
+    s_Since = 0;
+    return false;
+}
+
 bool g_LetHimBeHurt = false;
 bool g_Waited = false;                                      // botw::OnWait
 void Step() {
@@ -205,6 +261,18 @@ void Step() {
         if (g_Gone == 60) Look("stamps");
         if (g_Gone == 150) base::pad::Press(Mask(Button::B), 3);
     }
+    if (g_Step == kTalk) {                                 // Link stands still while a box is there
+        static bool s_Talked = false;
+        if (!s_Talked && !(s_Talked = TalkStep())) return;
+        if (g_Frames > 5000) g_Frames = 0;
+    }
+    if (!there && g_Step == kSaves) {
+        constexpr struct { unsigned at; Button button; } kPresses[] = {{70, Button::R}, {130, Button::A}, {190, Button::Up}, {230, Button::A},
+                                                                       {400, Button::B}, {460, Button::B}};
+        for (const auto& p : kPresses) if (g_Gone == p.at) base::pad::Press(Mask(p.button), 3);
+        if (g_Gone == 120 || g_Gone == 180 || g_Gone == 240) Look(g_Gone == 120 ? "save one" : g_Gone == 180 ? "save two" : "save three");
+    }
+    if (!there && g_Step == kDies && g_Gone > 200 && g_Gone % 60 == 0) base::pad::Press(Mask(Button::A), 3);        // on from the end of the game
     if (!there && g_Step) {
         if (g_Gone <= 1800 || g_Step >= kLast) return;
         Say(false, "Link stays with us");
@@ -240,6 +308,8 @@ void Step() {
                 return;
             }
             Say(!g_Gone, "Link is still there after a slow frame");
+            Say(g_Loads == 1 && g_How == static_cast<uint32_t>(botw::Kept::None), "the save has nothing of the mod's yet");
+            g_Mark = 1234;
 #ifdef FIRST_STEP
             g_Step = FIRST_STEP - 1;
 #endif
@@ -273,6 +343,7 @@ void Step() {
             float now = 0;
             const bool seen = botw::InPicture(g_At.X() + 5, g_At.Y(), g_At.Z() + 5, now, up, metres);
             Say(botw::InPouch("Item_Fruit_A") > 0 && !botw::InPouch("NoSuchThing"), "the apple is in his inventory");
+            Say(g_Apples >= 1, "the mod is told of the apple");
             Say(!seen || now - s_Before > 0.02f || s_Before - now > 0.02f, "it turns the camera");
             base::Log("a place beside him went from %f to %f in the picture%s", s_Before, now, seen ? "" : ", or behind it");
             return Next();
@@ -608,9 +679,17 @@ void Step() {
             Look("travelled");
             return Next();
         }
-        case 17: {                                         // he glides
+        case kSaves:                                       // as a player does it, in the menu (above)
+            if (g_Frames == 60) base::pad::Press(Mask(Button::Plus), 3);
+            if (g_Frames < 120 || (!g_Saved && g_Frames < 900)) return;
+            Say(g_Saved == 1234, "the game saves, and what the mod keeps, too");
+            g_Mark = 5678;
+            return Next();
+        case 18: {                                         // he glides
 #if MOD_DEV
-            static unsigned s_Glides = 0;
+            static unsigned s_Glides = 0, s_Down = 0;
+            static botw::Matrix s_Ground;
+            if (g_Frames == 60) s_Ground = g_At;
             if (g_Frames == 60) {
                 Say(!botw::Gliding(), "he stands");
                 botw::SetFlag("IsGet_PlayerStole2", true);
@@ -621,8 +700,60 @@ void Step() {
             base::pad::Pretend(g_Frames > 175 && g_Frames % 20 < 5 && !s_Glides ? Mask(Button::X) : 0, {});
             if (s_Glides == 20) Look("glides");
             if (g_Frames < 900 && s_Glides < 40) return;
-            Say(s_Glides == 40, "and glides");
+            if (!s_Down) {
+                Say(s_Glides == 40, "and glides");
+                botw::Warp(s_Ground.X(), s_Ground.Y() + 0.5f, s_Ground.Z());
+            }
+            if (++s_Down < 120) return;
 #endif
+            return Next();
+        }
+        case kTalk: {                                      // the boxes are answered (above); now what happens to him
+            static unsigned s_Since = 0;
+            ++s_Since;
+            if (s_Since == 1) {
+                for (unsigned& n : g_Heard) n = 0;
+                g_Thing.Remove();
+                g_Thing.Make("Enemy_Golem_Junior", Beside(0, 25));
+                Say(botw::SetFlag("Clear_Dungeon119", !botw::GetFlag("Clear_Dungeon119")), "a shrine's flag");
+            }
+            g_Thing.Update();
+            const uintptr_t boss = g_Thing.Actor();
+            static unsigned s_There = 0;
+            if (boss && ++s_There == 60) {
+                Look("boss");
+                if (int* life = botw::LifeOf(boss)) *life = 0;
+            }
+            if (s_There == 90 && boss) botw::KillActor(boss);
+            if (s_Since < 600 && !(g_Heard[3] && s_Since > 200)) return;
+            Say(g_Heard[3] == 1, "a boss is beaten, and the mod hears of it once");
+            Say(g_Heard[1] <= 1 && !g_Heard[2] && !g_Heard[4], "and of nothing that hasn't happened");
+            base::Log("told of %u items, %u shrines, %u quests, %u bosses, %u beasts", g_Heard[0], g_Heard[1], g_Heard[2], g_Heard[3], g_Heard[4]);
+            g_Thing.Remove();
+            return Next();
+        }
+        case kDies: {                                      // he dies, and the last save is loaded
+            static uint32_t s_Loads = 0;
+            g_LetHimBeHurt = true;
+            if (g_Frames == 1) {
+                s_Loads = g_Loads;
+                for (unsigned& n : g_Heard) n = 0;
+            }
+            if (g_Loads == s_Loads) {
+                if (g_Frames % 200 == 30) botw::HurtLink(400, false);
+                if (g_Frames > 200 && g_Frames % 60 == 0) base::pad::Press(Mask(Button::A), 3);
+                if (g_Frames < 2400) return;
+            } else if (g_Gone || g_Frames < 200) {         // back again: time enough for news that would be wrong
+                g_Gone = 0;
+                static unsigned s_Back = 0;
+                if (++s_Back < 120) { g_Frames = 2; return; }
+                g_Frames = 200;
+                return;
+            }
+            Say(g_Loads == s_Loads + 1 && g_How == static_cast<uint32_t>(botw::Kept::Read), "a save is loaded, and the mod gets what it kept");
+            Say(g_LoadedMark && g_LoadedMark == g_Saved, "as it was when the game saved last");
+            Say(!g_Heard[1] && !g_Heard[2] && !g_Heard[3] && !g_Heard[4], "what is in the save is no news");
+            g_LetHimBeHurt = false;
             return Next();
         }
         case kLast:
@@ -670,6 +801,9 @@ void ModMain() {
         ++g_ThinkAsked;
         return false;
     });
+    botw::KeepInSave({"sdk_test.sav", 1, PutMark, GotMark});
+    botw::OnNews(Hear);
+    botw::StartTalk();
     botw::OnFrame(Step);
     const unsigned hooks = base::HookCount();
     botw::OnGone(gone);
