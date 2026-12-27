@@ -16,10 +16,10 @@ void StartTalk();                                          // in ModMain()
 // False: another one is waiting already, or there is no StartTalk().
 bool Say(const char* text);
 
-// In the box, while the game stands still for it: up to 3 lines of 40 letters, and 2 to 4 short answers or none. It waits until Link stands there and
+// In the box, while the game stands still for it: up to 3 lines of 40 letters, and 2 to 4 answers of 30 letters, or none. It waits until Link stands there and
 // no cutscene is on. answered(which) is called when the box has gone; B takes the last answer. Without answers it gets 0. -1: it could not be asked,
 // or another save was loaded meanwhile.
-// False: another one isn't over yet.
+// False: another one isn't over yet, there are 1 or more than 4 answers, no room is left for them behind the text, or there is no StartTalk().
 bool Ask(const char* text, const char* const* answers, unsigned count, void (*answered)(int answer));
 bool Asking();                                             // one is waiting, or its box is there
 

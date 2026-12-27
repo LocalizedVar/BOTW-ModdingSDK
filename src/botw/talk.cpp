@@ -346,8 +346,12 @@ bool Ask(const char* text, const char* const* answers, unsigned count, void (*an
     if (!g_Started || g_Stage != Stage::Nothing || count == 1 || count > kMostChoices) return false;
     auto& box = g_Texts[kTalkLabel];
     if (!box.Write(text, 40, 3)) base::Log("talk: too long, the end is missing: %s", text);
-    for (unsigned i = 0; i < count; ++i) g_Texts[kFirstChoice + i].Write(answers[i], 30, 1);
-    if (count) box.AddChoices(kFirstNumber, count);
+    for (unsigned i = 0; i < count; ++i)
+        if (!g_Texts[kFirstChoice + i].Write(answers[i], 30, 1)) base::Log("talk: an answer is too long, the end is missing: %s", answers[i]);
+    if (count && !box.AddChoices(kFirstNumber, count)) {
+        base::Log("talk: not asked, there is no room for the answers behind: %s", text);
+        return false;
+    }
     g_Choices = count;
     g_Answered = answered;
     g_Quiet = g_Tries = 0;
