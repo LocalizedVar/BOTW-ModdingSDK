@@ -14,7 +14,7 @@ and the build. A mod on top of it doesn't have to know where things are in the g
 | `src/dev` | Steering by a file, for tests, only with `-DMOD_DEV=1` |
 | `targets/switch` | What is true for the game on the Switch, a column for each version: `game/addresses.hpp`, `game/layout.hpp` (inside the game's objects), `game/version.hpp` (how a version is recognized), `game/number.hpp` (the columns) |
 | `build_tools/sdk.py` | `build()` makes `subsdk9`, `release_name()` and `pack()` make the release |
-| `tests/run.py` | Tests on the PC: `py -3.12 -I tests/run.py`, must end with ALL OK |
+| `tests/run.py` | Tests on the PC: `py -3.12 -I tests/run.py`, must end with ALL OK. GitHub runs those that need no devkitA64 after every push |
 | `tests/game.py` | Tests in the game: `py -3.12 -I tests/game.py <folder of a copy of Eden> <the game> [versions]`, must end with ALL OK. Takes about two minutes for each version |
 
 What `src/botw` has; each header says how it is used:

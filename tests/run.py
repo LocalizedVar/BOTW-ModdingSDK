@@ -1,5 +1,6 @@
 """python -I tests/run.py : builds and runs the tests that need no game (Visual C++), builds an empty mod for each version of the game and for all of them
-(devkitA64), and looks at the files that come out. Must end with ALL OK."""
+(devkitA64), and looks at the files that come out. Must end with ALL OK.
+--pc: leaves out what needs devkitA64, for GitHub. It doesn't count as a test of the SDK."""
 import contextlib
 import glob
 import hashlib
@@ -22,6 +23,7 @@ import game  # noqa: E402
 
 with open(os.path.join(ROOT, 'targets', 'switch', 'game', 'number.hpp'), encoding='utf-8') as numbers:
     COLUMNS = re.search(r'enum Column[^{]*{([^}]*)}', numbers.read())[1].count(',')       # without kNoColumn
+PC_ONLY = '--pc' in sys.argv
 ON_PC = ['arm64_test', 'pose_test', 'base_test', 'botw_test', 'calls_test', 'ui_test']
 
 vc = sorted(glob.glob(r'C:\Program Files*\Microsoft Visual Studio\*\*\VC\Auxiliary\Build\vcvars64.bat'))
@@ -193,17 +195,17 @@ with tempfile.TemporaryDirectory() as tmp:
         f.write('#include "base/log.hpp"\nvoid ModMain() { base::Log("started"); }\n')
     with ThreadPoolExecutor(4) as pc, ThreadPoolExecutor(2) as console:
         tests = [pc.submit(on_pc, name, tmp) for name in ON_PC]
-        builds = [console.submit(empty_mod, tmp, v) for v in [sdk.VERSIONS, *((v,) for v in sdk.VERSIONS)]]
+        builds = [] if PC_ONLY else [console.submit(empty_mod, tmp, v) for v in [sdk.VERSIONS, *((v,) for v in sdk.VERSIONS)]]
         builds += [console.submit(build_id_ok, tmp), console.submit(zip_ok, tmp)]
     print('\n'.join(t.result()[0] for t in tests))
     ok = all([t.result()[1] for t in tests] + [b.result() for b in builds])
-ok = subprocess.run([sys.executable, '-I', os.path.join(ROOT, 'example', 'build.py')]).returncode == 0 and ok
+ok = (PC_ONLY or subprocess.run([sys.executable, '-I', os.path.join(ROOT, 'example', 'build.py')]).returncode == 0) and ok
 ok = numbers_ok() and ok
 with tempfile.TemporaryDirectory() as folder:
-    ok = old_module_ok(folder) and ok
+    ok = (PC_ONLY or old_module_ok(folder)) and ok
     ok = game_ok(folder) and ok
 ok = lines_ok() and ok
 ok = ok and sdk.release_name('Randomizer', '1.1.1') == 'Randomizer-1.1.1-SWITCH-1.9.0-EMU'
 ok = ok and sdk.release_name('Randomizer', '1.2.0', versions=sdk.VERSIONS) == 'Randomizer-1.2.0-SWITCH-EMU'
-print('ALL OK' if ok else 'FAILED')
+print(('OK, without the builds' if PC_ONLY else 'ALL OK') if ok else 'FAILED')
 sys.exit(not ok)
