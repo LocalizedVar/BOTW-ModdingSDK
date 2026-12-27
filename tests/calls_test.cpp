@@ -687,6 +687,10 @@ static void WorldTest() {
     Put(info, game::InfoData_count, 1);
     Check(early == -1 && ItemValue("Weapon_Sword_001", "attackPower") == 5 && ItemValue("Weapon_Sword_002", "attackPower", -7) == -7, "the table of actors");
     Check(ItemValue(nullptr, "attackPower", -7) == -7 && ItemValue("Weapon_Sword_001", nullptr, -7) == -7, "null is in none");
+    const auto* bytes = reinterpret_cast<const uint8_t*>(file);
+    const uint8_t* const value = table::ValueOf(bytes, 40, "attackPower");
+    Check(value && table::U32(value) == 5 && value[-1] == 0xd1 && !table::ValueOf(bytes, 40, "attack") && !table::ValueOf(bytes, 16, "attackPower"),
+          "where a value of it is");
 
     std::string versions;
     for (const game::Version& v : game::kVersions) if (game::MadeFor(v)) versions += std::string(v.name) + " ";

@@ -25,19 +25,26 @@ inline uint32_t U32(const uint8_t* p) {
     return v;
 }
 
-// The number `key` of the dictionary at `place`; `otherwise` if there is none, or it is something else.
-inline int Int(const uint8_t* file, uint32_t place, const char* key, int otherwise) {
-    constexpr uint8_t kDictionary = 0xc1, kInt = 0xd1, kUnsigned = 0xd3;
-    if (!file || file[place] != kDictionary) return otherwise;
+// Where the four bytes of `key` are in the dictionary at `place`, with the kind of value in the byte in front of them. Null: there is none.
+// For a number they are the number, for a text its place in the list of all texts.
+inline const uint8_t* ValueOf(const uint8_t* file, uint32_t place, const char* key) {
+    constexpr uint8_t kDictionary = 0xc1;
+    if (!file || file[place] != kDictionary) return nullptr;
     const uint8_t* const keys = file + U32(file + 4);      // the names of all keys: type and count, then where each one is
     const uint32_t count = U32(file + place) >> 8;
     for (uint32_t i = 0; i < count; ++i) {
         const uint8_t* const entry = file + place + 4 + 8 * i;             // which key (3 bytes), type, value
         const char* name = reinterpret_cast<const char*>(keys + U32(keys + 4 + 4 * (U32(entry) & 0xffffff)));
-        if (strcmp(key, name)) continue;
-        return entry[3] == kInt || entry[3] == kUnsigned ? static_cast<int>(U32(entry + 4)) : otherwise;
+        if (!strcmp(key, name)) return entry + 4;
     }
-    return otherwise;
+    return nullptr;
+}
+
+// The number `key` of the dictionary at `place`; `otherwise` if there is none, or it is something else.
+inline int Int(const uint8_t* file, uint32_t place, const char* key, int otherwise) {
+    constexpr uint8_t kInt = 0xd1, kUnsigned = 0xd3;
+    const uint8_t* const value = ValueOf(file, place, key);
+    return value && (value[-1] == kInt || value[-1] == kUnsigned) ? static_cast<int>(U32(value)) : otherwise;
 }
 
 }  // namespace botw::table
