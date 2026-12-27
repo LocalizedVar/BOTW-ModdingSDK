@@ -13,6 +13,15 @@ void OnCalc(uintptr_t clock) {
     g_Calc.original(clock);
 }
 
+void (*g_OnWait)(float) = nullptr;
+base::Hook<void(uintptr_t, float)> g_PassTo;
+void OnPassTo(uintptr_t clock, float time) {
+    g_PassTo.original(clock, time);
+    if (g_OnWait) g_OnWait(time / kPerHour);
+}
+
+bool MaySet(float hour) { return g_Clock && hour >= 0 && hour < 24 && (hour <= 11 || Field<uint8_t>(g_Clock, game::TimeMgr_isFree)); }
+
 }  // namespace
 
 void StartClock() { g_Calc.Set(game::TimeMgr_calc, OnCalc); }
@@ -20,9 +29,23 @@ void StartClock() { g_Calc.Set(game::TimeMgr_calc, OnCalc); }
 float Hour() { return g_Clock ? Field<float>(g_Clock, game::TimeMgr_time) / kPerHour : -1; }
 
 bool SetHour(float hour) {
-    if (!g_Clock || !(hour >= 0 && hour < 24) || (hour > 11 && !Field<uint8_t>(g_Clock, game::TimeMgr_isFree))) return false;
+    if (!MaySet(hour)) return false;
     Field<float>(g_Clock, game::TimeMgr_next) = hour * kPerHour;
     return true;
+}
+
+bool ClockRuns() { return g_Clock && Field<uint8_t>(g_Clock, game::TimeMgr_runs); }
+
+bool PassTo(float hour) {
+    if (!MaySet(hour)) return false;
+    if (g_PassTo.original) g_PassTo.original(g_Clock, hour * kPerHour);
+    else base::Call<void(uintptr_t, float)>(game::TimeMgr_passTo)(g_Clock, hour * kPerHour);
+    return true;
+}
+
+void OnWait(void (*f)(float hour)) {
+    g_OnWait = f;
+    if (!g_PassTo.original) g_PassTo.Set(game::TimeMgr_passTo, OnPassTo);
 }
 
 }  // namespace botw

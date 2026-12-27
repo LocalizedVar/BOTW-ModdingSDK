@@ -29,6 +29,7 @@
 #include "botw/clock.cpp"
 #undef OnCalc
 #undef g_Calc
+#include "botw/weather.cpp"
 #define Name ChestName
 #define Tell TellChest
 #include "botw/chests.cpp"
@@ -244,6 +245,36 @@ static void ClockTest() {
     Check(SetHour(0) && next() == 0 && SetHour(11) && next() == 165 && !SetHour(11.5f), "not after 11 while the story begins");
     Put(clock, game::TimeMgr_isFree, uint8_t{1});
     Check(SetHour(23.5f) && next() == 352.5f && !SetHour(24) && !SetHour(-1) && !SetHour(NAN) && next() == 352.5f, "from 0 to 24");
+    static float s_Waited = -1, s_Passed = -1;
+    const auto passTo = +[](uintptr_t, float time) { s_Passed = time; };
+    Function(game::TimeMgr_passTo, passTo);
+    Check(PassTo(6) && s_Passed == 90 && !PassTo(24) && !PassTo(NAN), "time passes as if he had waited");
+    OnWait([](float hour) { s_Waited = hour; });
+    g_PassTo.original = passTo;
+    Check(PassTo(5) && s_Passed == 75 && s_Waited == -1, "that is no waiting of his own");
+    OnPassTo(Address(clock), 315);
+    Check(s_Waited == 21 && s_Passed == 315, "when he waits at a fire, the mod is told");
+    Check(!ClockRuns(), "it stands still in a talk");
+    Put(clock, game::TimeMgr_runs, uint8_t{1});
+    Check(ClockRuns(), "and goes on afterwards");
+}
+
+static void WeatherTest() {
+    using namespace botw;
+    static uint8_t world[0x800], weather[0x400];
+    static uintptr_t parts[8];
+    Check(WeatherNow() == Weather::Unknown && Climate() == -1 && !AskForWeather(Weather::Rain), "no world yet, no weather");
+    base::Variable<uintptr_t>(game::var_WorldMgr) = Address(world);
+    Check(WeatherNow() == Weather::Unknown, "nor before it has its parts");
+    parts[3] = Address(weather);
+    Put(world, game::WorldMgr_parts, Address(parts));
+    Put(world, game::WorldMgr_climate, 9);
+    Put(weather, game::WeatherMgr_now, uint8_t{3});
+    Check(WeatherNow() == Weather::HeavyRain && Climate() == 9, "the weather and the climate");
+    Check(AskForWeather(Weather::Snow) && world[game::WorldMgr_asked] == 4 && world[game::WorldMgr_askedFrames] == 4, "another weather is asked for");
+    Check(!AskForWeather(Weather::Unknown) && world[game::WorldMgr_asked] == 4, "but none that doesn't exist");
+    Put(world, game::WorldMgr_askedByScene, uint8_t{1});
+    Check(!AskForWeather(Weather::Clear) && world[game::WorldMgr_asked] == 4, "a cutscene keeps its own");
 }
 
 // ---- chests ----
@@ -403,6 +434,7 @@ int main() {
     HeartsTest();
     MapTest();
     ClockTest();
+    WeatherTest();
     ChestsTest();
     AskingTest();
     PuppetsTest();

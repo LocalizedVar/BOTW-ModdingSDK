@@ -11,6 +11,7 @@
 #include "botw/actors.hpp"
 #include "botw/chests.hpp"
 #include "botw/clock.hpp"
+#include "botw/weather.hpp"
 #include "botw/flags.hpp"
 #include "botw/items.hpp"
 #include "botw/link.hpp"
@@ -192,6 +193,7 @@ bool GoAndOpen(bool done) {
 }
 
 bool g_LetHimBeHurt = false;
+bool g_Waited = false;                                      // botw::OnWait
 void Step() {
     const bool there = botw::Link(g_At);
     ++(there ? g_Frames : g_Gone);
@@ -525,7 +527,25 @@ void Step() {
                 botw::PutStamp(static_cast<botw::Stamp>(kFirst + i), g_At.X() - 400 + 100 * static_cast<float>(i), g_At.Y(), g_At.Z() + 150);
             }
             if (g_Frames == 130) base::pad::Press(Mask(Button::Minus), 3);
-            if (g_Frames < 200) return;
+            // Heavy rain, wherever he is; and it gets four in the morning, as if he had waited.
+            static int s_Day = 0;
+            static bool s_Asked = true;
+            static unsigned s_Runs = 0;
+            if (g_Frames >= 200 && g_Frames < 400) s_Runs += botw::ClockRuns();
+            if (g_Frames >= 200 && g_Frames < 420) s_Asked = botw::AskForWeather(botw::Weather::HeavyRain) && s_Asked;
+            if (g_Frames == 200) {
+                base::Log("the climate is %d, the weather %d", botw::Climate(), static_cast<int>(botw::WeatherNow()));
+                s_Day = botw::GetNumber("WM_NumberOfDays");
+                Say(botw::Climate() >= 0 && botw::WeatherNow() != botw::Weather::Unknown, "there is a climate, and weather");
+                Say(botw::PassTo(4), "he could have waited until four");
+            }
+            if (g_Frames == 410) {
+                base::Log("day %d, then %d; %f o'clock, it ran in %u of 200 frames", s_Day, botw::GetNumber("WM_NumberOfDays"), botw::Hour(), s_Runs);
+                Say(botw::Hour() >= 4 && botw::Hour() < 4.4f && !g_Waited, "it is four, and that was no waiting of his own");
+                Say(s_Asked && botw::WeatherNow() == botw::Weather::HeavyRain, "heavy rain, as asked for");
+                Look("rain");
+            }
+            if (g_Frames < 430) return;
             g_LetHimBeHurt = false;
             return Next();
         }
@@ -593,6 +613,7 @@ void ModMain() {
     botw::StartWorld();
     botw::StartTwins();
     botw::StartClock();
+    botw::OnWait([](float) { g_Waited = true; });
     for (int twice = 0; twice < 2; ++twice) {
         botw::HoldStart(Hold);
         botw::StartChests(Opened);

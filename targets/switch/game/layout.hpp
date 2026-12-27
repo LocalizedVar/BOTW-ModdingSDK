@@ -110,6 +110,12 @@ inline constexpr uint32_t PlayerInfo_maxLife = 0xa0;       // float, in quarters
 inline constexpr uint32_t TimeMgr_time = 0xb8;
 inline constexpr Number TimeMgr_next{0xc0, 0xc0, 0xc0, 0xbc};
 inline constexpr Number TimeMgr_isFree{0x14e, 0x14e, 0x14e, 0x14a};              // one byte. 0: the story lets it get no later than 11 o'clock yet
+inline constexpr Number TimeMgr_runs{0x14f, 0x14f, 0x14f, 0x14b};                // one byte. 0: it stands still, as in a talk or a cutscene
+// world::Manager: the climate Link is in; a weather asked for instead of the usual one, for how many frames, and one byte: a cutscene has asked for it
+inline constexpr uint32_t WorldMgr_climate = 0x780, WorldMgr_askedFrames = 0x794;
+inline constexpr Number WorldMgr_asked{0x7d1, 0x7d1, 0x7d1, 0x7c5}, WorldMgr_askedByScene{0x7d6, 0x7d6, 0x7d6, 0x7ca};
+inline constexpr uint32_t WorldMgr_parts = 0x5c8, WorldMgr_weather = 3 * 8;      // its parts, an array of pointers; world::WeatherMgr is one of them
+inline constexpr uint32_t WeatherMgr_now = 0x28;           // one byte
 // ui::MapAppDataMgr: one byte, whether the map is there; the stamps, a count and an array; the next free one or null
 inline constexpr uint32_t MapData_ready = 0x28;
 inline constexpr Number MapData_stampCount{0x610, 0x610, 0x610, 0x4c8}, MapData_stamps{0x618, 0x618, 0x618, 0x4d0};

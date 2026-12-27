@@ -183,6 +183,7 @@ inline constexpr Number var_CameraMgr{0x1e39d10, 0x1cd8490, 0x2cc4da0, 0x22de770
 inline constexpr Number text_CurrentMapType{0x1dae3a0, 0x1c4cd00, 0x2be1708, 0x22e4440}; // StageInfo: the SafeString with the map's type
 inline constexpr Number text_CurrentMapName{0x1dae3d8, 0x1c4cd38, 0x2be1740, 0x22e4478}; // StageInfo: the SafeString with the map's name
 inline constexpr Number var_PlayerInfo{0x1e13ed0, 0x1cb2658, 0x2ca1140, 0x22b2c10};
+inline constexpr Number var_WorldMgr{0x1e57580, 0x1cf5d00, 0x2ce1e30, 0x22fd758}; // world::Manager instance pointer (weather, climate)
 inline constexpr Number var_MapData{0x1e17ef8, 0x1cb6680, 0x2ca63b0, 0x22bb7c0}; // ui map data instance pointer (stamps)
 inline constexpr Number var_PauseMenuDataMgr{0x1e18570, 0x1cb6cf8, 0x2ca6d50, 0x22bbe10};
 inline constexpr Number var_ScreenMgr{0x1e374b8, 0x1cd5c38, 0x2cc2490, 0x22dc798};
@@ -231,5 +232,6 @@ inline constexpr Number crc32{kAbsent, kAbsent, 0x1274010, kAbsent}; // for Info
 inline constexpr Number ByamlIter_tryGetDataByKey{kAbsent, kAbsent, 0x1245240, kAbsent}; // for InfoData's numbers
 inline constexpr Number TimeMgr_calc{0x1426054, 0x1311ef4, 0x1a82150, 0x0f61ea0}; // world::TimeMgr::calc_
 inline constexpr Number TimeMgr_setTime{0x1426b7c, 0x1312a1c, kAbsent, 0x0f62d1c}; // world::TimeMgr::setTimeWithoutDayChecks
+inline constexpr Number TimeMgr_passTo{0x1426b8c, 0x1312a2c, 0x1a84490, 0x0f62d2c}; // world::TimeMgr::setTime: a new day if it is earlier than now
 
 }  // namespace game

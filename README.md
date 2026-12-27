@@ -44,7 +44,7 @@ stands still, and a star on the map to come back to.
 ## State (27 Dec 2026)
 
 -   Tried in the Eden emulator, in each of the five versions: drawing, buttons, holding the start, Link's place, look and pose, a place in the picture, giving items, puppets,
-    a second Link, flags, chests (opened by Link, from afar, and asking first), hearts, rupees, the clock, stamps, sounds, taking Link near and far, the page of settings.
+    a second Link, flags, chests (opened by Link, from afar, and asking first), hearts, rupees, the clock, the weather, stamps, sounds, taking Link near and far, the page of settings.
     Never on a console.
 -   BOTW-Multiplayer and BOTW-Randomizer both build on it: after a change here, build and test both. Of the randomizer's `src/rando` nothing has moved here yet but `ui`.
 -   There is no `main.npdm` in a mod: with one that asks for 36-bit addresses the game often stopped while starting. Version 1.0.0 needs those, so in Eden it sometimes
