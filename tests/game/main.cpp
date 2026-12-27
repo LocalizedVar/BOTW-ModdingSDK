@@ -123,11 +123,12 @@ void Opened(const char*, const char* item) {
 botw::Matrix g_At0;
 unsigned g_Step = 0, g_Frames = 0, g_Gone = 0;             // of this step: frames with Link there, and without
 void Next() { ++g_Step; g_Frames = g_Gone = 0; }
-constexpr unsigned kLast = 13;
+constexpr unsigned kLast = 14;
 
 // ---- actors ----
 std::atomic<unsigned> g_GoneApples{0}, g_DropsAsked{0}, g_RushAsked{0};
-std::atomic<uintptr_t> g_Enemy{0}, g_Apple{0};
+std::atomic<unsigned> g_ThinkAsked{0}, g_GoneEnemies{0};
+std::atomic<uintptr_t> g_Enemy{0}, g_Apple{0}, g_Still{0};    // g_Still: an enemy that may not think
 botw::Puppet g_Thing;
 botw::Matrix Beside(float across, float ahead) {           // of Link, looking at him
     botw::Matrix at = g_At0;
@@ -413,6 +414,44 @@ void Step() {
             Say(g_DropsAsked == 1, "it is beaten, and asks once what it may leave behind");
             return Next();
         }
+        case 13: {                                         // one that may not think, is moved, and dies at once
+            static uintptr_t s_Enemy = 0;
+            static unsigned s_Here = 0;
+            static botw::Matrix s_At;
+            if (g_Frames == 1) g_Puppet.Make("Enemy_Bokoblin_Junior", Beside(0, 4));
+            g_Puppet.Update();
+            if (!s_Here) {
+                if (g_Frames > 600) { Say(false, "another enemy is there"); return Next(); }
+                if (!g_Puppet.Here()) return;
+                s_Here = g_Frames;
+                g_Still = s_Enemy = g_Puppet.Actor();
+                unsigned held = 0;
+                botw::EachActor([&](uintptr_t a) { if (Equal(botw::NameOf(a), g_Look.weapon[0])) held += botw::HolderOf(a) == botw::LinkActor(); });
+                if (g_Look.weapon[0][0]) Say(held == 1, "Link holds his weapon");          // the save may have none
+                Say(!botw::LinkAttacks() && !botw::LinkGuards(), "he neither attacks nor guards");
+                return;
+            }
+            const unsigned since = g_Frames - s_Here;
+            const auto moved = [&] {
+                const botw::Matrix& now = botw::PlaceOf(s_Enemy);
+                const float x = now.X() - s_At.X(), z = now.Z() - s_At.Z();
+                return x * x + z * z;
+            };
+            if (since == 40) s_At = botw::PlaceOf(s_Enemy);
+            if (since == 130) {
+                Say(g_ThinkAsked > 60 && moved() < 0.1f, "an enemy that may not think stays where it is");
+                s_At = Beside(2, 5);
+                botw::PutActor(s_Enemy, s_At);
+            }
+            if (since == 134) {
+                Say(moved() < 0.1f, "it is put elsewhere");
+                g_Enemy = s_Enemy;
+                botw::KillActor(s_Enemy);
+            }
+            if (since < 134 || (since < 400 && g_Puppet.Actor())) return;
+            Say(!g_Puppet.Actor() && g_GoneEnemies, "it is killed, and the mod is told");
+            return Next();
+        }
         case kLast:
             base::Log("TEST done");
             return Next();
@@ -439,12 +478,19 @@ void ModMain() {
     botw::OnGone([](uintptr_t actor) {
         base::Log("gone: %s", botw::NameOf(actor));
         g_GoneApples += actor == g_Apple;
+        g_GoneEnemies += actor == g_Enemy;
     });
     botw::AskBeforeDrops([](uintptr_t actor) {
         g_DropsAsked += actor == g_Enemy;
         return false;
     });
     botw::AskBeforeFlurryRush([] { ++g_RushAsked; return true; });
+    botw::AskBeforeBowTime([] { return true; });
+    botw::AskBeforeThinking([](uintptr_t actor) {
+        if (actor != g_Still) return true;
+        ++g_ThinkAsked;
+        return false;
+    });
     botw::OnFrame(Step);
     Say(base::HooksFailed() == 0, "all hooks are set");
     base::Log("%u hooks", base::HookCount());

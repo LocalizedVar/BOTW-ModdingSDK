@@ -95,4 +95,13 @@ inline constexpr Number Actor_getDamageMgr{0x3f8, 0x3f8, 0x3f8, 0x3f0};
 inline constexpr Number Player_isAttackActive{0x460, 0x460, 0x460, 0x448}, Player_isGuard{0x530, 0x530, 0x530, 0x518};
 inline constexpr uint32_t DamageMgr_addDamage = 0x178;
 
+// Cutscenes and what people say
+inline constexpr uint32_t EventPlayer_event = 0x8, EventPlayer_skipState = 0x10;  // 0: can't be skipped, 1 and 4: can be, 2: the game asks, 3: skipped
+inline constexpr uint32_t Event_flags = 0x340, Event_skippedBit = 37;             // 64 bits
+inline constexpr uint32_t LetterAnimControl_types = 0x5e, LetterAnimControl_flush = 0x60;        // bytes. flush 2: the whole page at once
+inline constexpr uint8_t kFlushAll = 2;
+inline constexpr Number MessageDialog_choices{0x318, 0x300, 0x300, 0x300}, MessageDialog_state{0x368, 0x350, 0x350, 0x350};
+inline constexpr uint32_t DialogChoices_count = 0x61;      // one byte of what MessageDialog_choices leads to
+inline constexpr uint32_t kDialogWaits = 2;                // of the states: the page is there, and A goes on
+
 }  // namespace game

@@ -1,6 +1,7 @@
 #pragma once
 // The game's actors that are awake: enemies, animals, things that lie about, weapons. In every version of the game.
 #include "proc.hpp"
+#include "world.hpp"
 
 namespace botw {
 
@@ -23,12 +24,24 @@ const char* NameOf(uintptr_t actor);                       // "Enemy_Bokoblin_Ju
 inline uint32_t MapNumberOf(uintptr_t actor) { return Field<uint32_t>(actor, game::Actor_hash); }        // 0: it isn't from the map
 inline int* LifeOf(uintptr_t actor) { return Method<int*(uintptr_t)>(actor, game::Actor_getLife)(actor); }       // in quarters of a heart; null: it has none
 
+inline Matrix& PlaceOf(uintptr_t actor) { return Field<Matrix>(actor, game::Actor_matrix); }     // only to read: PutActor() moves it
+void PutActor(uintptr_t actor, const Matrix& to);
+
+// Weapons, shields and bows. The bonus is what a better one has: which kinds (bit 0: attack), and how much.
+struct Bonus { uint32_t kinds, much; };
+inline uintptr_t HolderOf(uintptr_t weapon) { return Method<uintptr_t(uintptr_t)>(weapon, game::Weapon_getHolder)(weapon); }     // 0: nobody
+inline Bonus& BonusOf(uintptr_t weapon) { return Field<Bonus>(weapon, game::Weapon_power); }
+
 const char* AnimationOf(uintptr_t actor);                  // "" if none
 void Animate(uintptr_t actor, const char* animation);
 
 bool RemoveActor(uintptr_t actor);                         // at once: no smoke, and nothing is left behind. False if it is going already
+void KillActor(uintptr_t actor);                          // an enemy dies at once, with its smoke and what it leaves behind
 bool HurtLink(int quarters, bool falls);                   // as an enemy's blow does. False while he isn't there
+// All false while he isn't there. Drawing a bow counts as an attack, too.
+bool LinkAttacks();
 bool LinkSpins();                                          // in the middle of a spin attack
+bool LinkGuards();
 
 // A number from the game's table of actors: ItemValue("Weapon_Sword_001", "attackPower"), "armorDefenceAddLevel", "itemBuyingPrice", ...
 int ItemValue(const char* actor, const char* what, int otherwise = 0);
@@ -38,5 +51,7 @@ int ItemValue(const char* actor, const char* what, int otherwise = 0);
 void OnGone(void (*gone)(uintptr_t actor));
 void AskBeforeDrops(bool (*may)(uintptr_t actor));         // no: what it would leave behind doesn't appear
 void AskBeforeFlurryRush(bool (*may)());
+void AskBeforeBowTime(bool (*may)());                      // the slow time when Link draws his bow in the air
+void AskBeforeThinking(bool (*may)(uintptr_t actor));      // every frame for every enemy and animal. No: it does nothing by itself
 
 }  // namespace botw

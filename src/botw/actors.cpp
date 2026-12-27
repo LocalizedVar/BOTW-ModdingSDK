@@ -10,6 +10,8 @@ namespace {
 void (*g_Gone)(uintptr_t) = nullptr;
 bool (*g_MayDrop)(uintptr_t) = nullptr;
 bool (*g_MayRush)() = nullptr;
+bool (*g_MaySlow)() = nullptr;
+bool (*g_MayThink)(uintptr_t) = nullptr;
 
 // The game has two functions for it: this one for some of what is picked up, the other for the rest.
 base::Hook<void(uintptr_t)> TakenHook;
@@ -40,6 +42,20 @@ void Rush(uintptr_t link) {
     RushHook.original(link);
 }
 void RushHere(base::Registers& r) { ForgetRush(r.x(19)); }
+
+base::Hook<bool(uintptr_t)> SlowHook;
+bool Slow(uintptr_t link) { return SlowHook.original(link) && g_MaySlow(); }
+
+base::Hook<void(uintptr_t)> ThinkHook;
+void Think(uintptr_t ai) {
+    const uintptr_t actor = Field<uintptr_t>(ai, game::Ai_actor);
+    if (!actor || g_MayThink(actor)) ThinkHook.original(ai);
+}
+
+bool Asked(uint32_t question) {                            // a yes or no from Link's table of functions
+    const uintptr_t link = LinkActor();
+    return link && Method<bool(uintptr_t)>(link, question)(link);
+}
 
 }  // namespace
 
@@ -77,6 +93,15 @@ bool RemoveActor(uintptr_t actor) {                        // as the game's own 
     return true;
 }
 
+void PutActor(uintptr_t actor, const Matrix& to) {
+    base::Call<void(uintptr_t, const Matrix*, bool, bool)>(game::Actor_setMtx)(actor, &to, true, true);    // what the two are for isn't known
+}
+
+void KillActor(uintptr_t actor) {
+    constexpr int kWithSmoke = 3;
+    Method<void(uintptr_t, int)>(actor, game::Actor_kill)(actor, kWithSmoke);
+}
+
 bool HurtLink(int quarters, bool falls) {
     const uintptr_t link = LinkActor();
     const uintptr_t damage = link ? Method<uintptr_t(uintptr_t)>(link, game::Actor_getDamageMgr)(link) : 0;
@@ -86,6 +111,9 @@ bool HurtLink(int quarters, bool falls) {
     add(damage, 0, quarters, 0, 0, 1, falls ? kFalls : kFlinches, 0);
     return true;
 }
+
+bool LinkAttacks() { return Asked(game::Player_isAttackActive); }
+bool LinkGuards() { return Asked(game::Player_isGuard); }
 
 bool LinkSpins() {
     const uintptr_t link = LinkActor();
@@ -119,6 +147,16 @@ void AskBeforeDrops(bool (*may)(uintptr_t)) {
 void AskBeforeFlurryRush(bool (*may)()) {
     g_MayRush = may;
     if (!RushHook.Set(game::Player_checkStartFlurryRush, Rush)) base::WatchPlace(game::place_flurryAsked, RushHere);
+}
+
+void AskBeforeBowTime(bool (*may)()) {
+    g_MaySlow = may;
+    SlowHook.Set(game::Player_canStartBowSlowTime, Slow);
+}
+
+void AskBeforeThinking(bool (*may)(uintptr_t)) {
+    g_MayThink = may;
+    ThinkHook.Set(game::RootAi_calc, Think);
 }
 
 }  // namespace botw

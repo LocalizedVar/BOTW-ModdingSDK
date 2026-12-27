@@ -1,4 +1,5 @@
 #include "puppet.hpp"
+#include "actors.hpp"
 #include <cstddef>
 #include "base/log.hpp"
 #include "text.hpp"
@@ -69,8 +70,7 @@ bool Puppet::Here() const { return Actor() != 0; }
 void Puppet::Move(const Matrix& to) {
     const uintptr_t a = Actor();
     if (!a) return;
-    // What the two are for isn't known. Only tried with true.
-    base::Call<void(uintptr_t, const Matrix*, bool, bool)>(game::Actor_setMtx)(a, &to, true, true);
+    PutActor(a, to);
 }
 
 void Puppet::Play(const char* animation) {
