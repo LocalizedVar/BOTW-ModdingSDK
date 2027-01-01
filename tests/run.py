@@ -297,6 +297,14 @@ def zip_ok(tmp):
     path = sdk.pack(out, 'A mod', 'Numbered', '1.0.0')
     with zipfile.ZipFile(path) as z:
         good = os.path.basename(path) == 'Numbered-1.0.0-SWITCH-1.9.0-EMU.zip' and z.namelist() == ['A mod/exefs/subsdk9']
+    pack = os.path.join(out, 'cemu', 'Numbered')
+    os.makedirs(pack)
+    for name in ('patch_mod.asm', 'rules.txt', 'mod.elf'):  # the last doesn't belong in it
+        with open(os.path.join(pack, name), 'w') as f:
+            f.write(name)
+    path = sdk.pack(out, 'A mod', 'Numbered', '1.0.0', 'wiiu')
+    with zipfile.ZipFile(path) as z:
+        good = good and os.path.basename(path) == 'Numbered-1.0.0-WIIU-EMU.zip' and z.namelist() == ['A mod/patch_mod.asm', 'A mod/rules.txt']
     print('zip: ' + ('ok' if good else 'WRONG'))
     return good
 

@@ -167,13 +167,17 @@ def make(out, name, mods, target, versions, together=False):
 
 
 def release_name(project, version, target='switch', runs_on='EMU', versions=DEFAULT):
-    """[Project]-[Project version]-[Platform]-[BOTW version]-EMU; without the BOTW version if it is for several"""
-    return '-'.join((project, version, TARGETS[target], *(versions if len(versions) == 1 else ()), runs_on))
+    """[Project]-[Project version]-[Platform]-[BOTW version]-EMU; without the BOTW version if it is for several, and for the Wii U, which has one"""
+    return '-'.join((project, version, TARGETS[target], *(versions if len(versions) == 1 and target == 'switch' else ()), runs_on))
 
 
 def pack(out, folder, project, version, target='switch', versions=DEFAULT):
-    """Puts out/exefs into a release zip next to it, as `folder`/exefs. Returns its path."""
+    """Puts out/exefs into a release zip next to it, as `folder`/exefs, or what is in out/cemu as `folder`. Returns its path."""
     path = os.path.join(os.path.abspath(out), release_name(project, version, target, versions=versions) + '.zip')
     with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as z:
-        z.write(os.path.join(out, 'exefs', 'subsdk9'), f'{folder}/exefs/subsdk9')
+        if target == 'wiiu':
+            for f in files_in([os.path.join(out, 'cemu')], ('.asm', '.txt')):
+                z.write(f, f'{folder}/{os.path.basename(f)}')
+        else:
+            z.write(os.path.join(out, 'exefs', 'subsdk9'), f'{folder}/exefs/subsdk9')
     return path

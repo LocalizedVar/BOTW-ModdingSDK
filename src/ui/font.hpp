@@ -82,6 +82,8 @@ inline uint32_t Yaz0(const uint8_t* src, uint32_t n, uint8_t* dst, uint32_t cap)
     return size;
 }
 
+// An archive of either console: its seventh byte says which half of a number comes first.
+inline View Archive(const uint8_t* p, uint32_t n) { return {p, n, n > 6 && p[6] == 0xfe}; }
 inline View SarcFile(const View& s, const char* name) {
     if (!s.Tag(0, "SARC")) return {s.p, 0};
     const uint32_t data = s.U32(0x0c), sfat = s.U16(4);
@@ -106,11 +108,13 @@ inline uint32_t BlockAt(uint32_t x, uint32_t y, uint32_t row, uint32_t size, uin
     return gob * 512 + xi / 32 * 256 + yi / 2 * 64 + xi % 32 / 16 * 32 + yi % 2 * 16 + xi % 16;
 }
 // The same for the Wii U: its chip spreads a picture over two pipes and four banks of memory (AMD's "2D tiled thin"), 256 bytes at a time.
-// width: of the picture in blocks, of 8 bytes each. turn: each picture of a file starts at another bank.
-inline uint32_t BlockAtWiiU(uint32_t x, uint32_t y, uint32_t width, uint32_t turn) {
-    const uint32_t inside = (x & 1) | (y & 1) << 1 | (x & 6) << 1 | (y & 6) << 3;                  // of a field of 8 x 8
+// width: of the picture in blocks, of `size` bytes each: 1, 4 or 8. turn: each picture of a file starts at another bank.
+inline uint32_t BlockAtWiiU(uint32_t x, uint32_t y, uint32_t width, uint32_t turn, uint32_t size = 8) {
+    const uint32_t inside = size == 8 ? (x & 1) | (y & 1) << 1 | (x & 6) << 1 | (y & 6) << 3       // of a field of 8 x 8
+                          : size == 4 ? (x & 3) | (y & 1) << 2 | (x & 4) << 1 | (y & 6) << 3
+                                      : (x & 7) | (y & 2) << 2 | (y & 1) << 4 | (y & 4) << 3;
     const uint32_t pipe = (x >> 3 ^ y >> 3) & 1, bank = ((x >> 3 ^ y >> 5) & 1) | ((x >> 4 ^ y >> 4) & 1) << 1;
-    const uint32_t at = inside * 8 + (x / 32 + width / 32 * (y / 16)) * 512;                       // a group is 32 x 16 blocks, 4096 bytes
+    const uint32_t at = (inside + (x / 32 + width / 32 * (y / 16)) * 64) * size;                   // a group is 32 x 16 blocks
     return (at & ~255u) << 3 | ((pipe | bank << 1) ^ (turn & 7)) << 8 | (at & 255);
 }
 // One of the 4 x 4 pixels of a BC4 block.
