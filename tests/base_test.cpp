@@ -4,6 +4,7 @@
 #include "base/files.cpp"
 #include "base/format.cpp"
 #include "base/pad.cpp"
+#include "base/pad_game.cpp"
 #include "base/screen.cpp"
 #include "base/thread.cpp"
 
