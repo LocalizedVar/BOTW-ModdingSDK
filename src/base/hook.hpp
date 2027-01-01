@@ -9,6 +9,7 @@
 // Set them in ModMain(), before the game runs. Only the first instruction of the function is replaced, so it may be as short as that.
 // There is room for 128 hooks and for 160 places (WatchPlace).
 #include <cstdint>
+#include "base/registers.hpp"
 #include "game/number.hpp"
 
 namespace base {
@@ -60,22 +61,6 @@ bool ReplaceImport(uint32_t slot, R (*ours)(A...)) { return detail::ReplaceSlot(
 //
 // Ours runs before that instruction, and may change every register but sp. One handler can serve many places: r.which. Asked for a second time with the
 // same three it does nothing. False (and logged) where the instruction loads a vector from an address next to the code: it can't be moved from there.
-struct Registers {
-    struct Vector { uint64_t low, high; } v[32];
-    uint64_t low[16];                          // x0 to x15
-    uint64_t high[11];                         // x18 to x28
-    uint64_t flags;                            // NZCV
-    uint64_t back, which;                      // which: the number the place was given
-    uint64_t x16, x17, x29, x30;
-
-    uint64_t& x(unsigned n) { return n < 16 ? low[n] : n == 16 ? x16 : n == 17 ? x17 : n < 29 ? high[n - 18] : n == 29 ? x29 : x30; }
-    uint32_t w(unsigned n) { return static_cast<uint32_t>(x(n)); }
-    void w(unsigned n, uint32_t to) { x(n) = to; }
-    uintptr_t sp() const { return reinterpret_cast<uintptr_t>(this + 1); }
-    float s(unsigned n) const { float f; __builtin_memcpy(&f, &v[n], 4); return f; }
-    void s(unsigned n, float f) { v[n] = {}; __builtin_memcpy(&v[n], &f, 4); }
-};
-static_assert(sizeof(Registers) == 784);
 bool WatchPlace(uint32_t offset, void (*ours)(Registers&), uint16_t which = 0);
 
 unsigned HookCount();

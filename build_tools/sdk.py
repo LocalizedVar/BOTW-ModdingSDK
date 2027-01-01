@@ -53,6 +53,11 @@ def files_in(folders, ends, out=None):                 # without what is in `out
             if f.endswith(ends) and not (out and (d + os.sep).startswith(out + os.sep))]
 
 
+def sdk_files(target):                                 # src/ and what only this console has, as if it were one folder
+    tops = [os.path.join(ROOT, 'src'), os.path.join(ROOT, 'targets', target)]
+    return [path for _, path in sorted((os.path.relpath(path, top).split(os.sep), path) for top in tops for path in files_in([top], ('.cpp', '.S')))]
+
+
 def build_id(out, name, sources, include=(), defines=(), target='switch', versions=DEFAULT):
     """Tells one build from the next, a test build (defines) from a normal one; the same sources always give the same."""
     seen = hashlib.sha256(repr((name, tuple(versions), tuple(defines))).encode())
@@ -108,7 +113,7 @@ def make(out, name, mods, target, versions, together=False):
     ours = [a for p in (os.path.join(ROOT, 'src'), os.path.join(ROOT, 'targets', target)) for a in ('-I', p)]
     # The SDK itself is there once. Of several mods it only gets what is meant for it: their own defines may contradict each other.
     its = [d for d in dict.fromkeys(every) if not together or d.startswith('-DMOD_')]
-    jobs = [(None, path, [*names, *its, *ours]) for path in files_in([os.path.join(ROOT, 'src')], ('.cpp', '.S'))]
+    jobs = [(None, path, [*names, *its, *ours]) for path in sdk_files(target)]
     for m in mods:
         more = [f'-DModMain=ModMain_{m.name}'] if together else []
         flags = [*names, *m.defines, *more, *ours, *(a for i in m.include for a in ('-I', os.path.abspath(i)))]

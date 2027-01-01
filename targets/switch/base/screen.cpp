@@ -1,14 +1,14 @@
 // The game records each picture into one main command buffer, inside
 // sead::GameFrameworkNx::procDraw_. The last thing that function does with it is to end
 // the recording, so our drawing goes in right before that.
-#include "screen.hpp"
+#include "base/screen.hpp"
 #include "game/addresses.hpp"
-#include "game_module.hpp"
-#include "hook.hpp"
-#include "log.hpp"
+#include "base/game_module.hpp"
+#include "base/hook.hpp"
+#include "base/log.hpp"
 #include "nvn.hpp"
 #include "shader_data.hpp"
-#include "system.hpp"
+#include "base/system.hpp"
 
 extern "C" void* nvnBootstrapLoader(const char* name);
 

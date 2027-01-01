@@ -1,8 +1,8 @@
-#include "hook.hpp"
+#include "base/hook.hpp"
 #include "arm64.hpp"
-#include "game_module.hpp"
-#include "log.hpp"
-#include "system.hpp"
+#include "base/game_module.hpp"
+#include "base/log.hpp"
+#include "base/system.hpp"
 
 namespace base {
 namespace {

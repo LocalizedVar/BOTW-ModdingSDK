@@ -1,4 +1,4 @@
-"""Compiles shaders/panel.* and writes src/base/shader_data.hpp. Only needed after changing a shader.
+"""Compiles shaders/panel.* and writes targets/switch/base/shader_data.hpp. Only needed after changing a shader.
 
   python -I make_shaders.py
 
@@ -72,7 +72,7 @@ def main():
         code, registers = compile_one(stage, os.path.join(HERE, '..', 'shaders', 'panel.' + stage))
         out += words(f'k{name}Code', code) + words(f'k{name}Control', control_part(stage, code, registers)) + ['']
     out += ['}  // namespace base::shader', '']
-    open(os.path.join(HERE, '..', 'src', 'base', 'shader_data.hpp'), 'w', newline='\n').write('\n'.join(out))
+    open(os.path.join(HERE, '..', 'targets', 'switch', 'base', 'shader_data.hpp'), 'w', newline='\n').write('\n'.join(out))
 
 
 if __name__ == '__main__':
