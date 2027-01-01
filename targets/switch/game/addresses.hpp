@@ -58,6 +58,8 @@ inline constexpr Number PauseMenuDataMgr_hasItem{0x0d940e8, 0x0c80e18, 0x10bfd00
 inline constexpr Number PauseMenuDataMgr_checkAddOrRemoveItem{0x0d94c40, 0x0c81970, 0x10c0880, 0x08ab7dc};
 // (manager, name, value, bonus): everything he picks up, buys or is given goes through it, and meals through the second. Not what a save brings.
 inline constexpr Number PauseMenuDataMgr_itemGet{0x0d921bc, 0x0c7eeec, 0x10bd760, 0x08a821c};
+// (manager, name, type, lists, value, worn, bonus, loading): puts it into the inventory. The last one is true only for what a save brings.
+inline constexpr Number PauseMenuDataMgr_addToPouch{0x0d92488, 0x0c7f1b8, 0x10b8930, 0x08a84c0};
 inline constexpr Number PauseMenuDataMgr_cookItemGet{0x0d92e3c, 0x0c7fb6c, 0x10be740, 0x08a9268};
 inline constexpr Number PauseMenuDataMgr_getEquippedItem{0x0d9942c, 0x0c8615c, 0x10c52a0, 0x08b2228};
 inline constexpr Number ScreenGameOver_onOpenStart{0x0e124a8, 0x0cff1d8, 0x1172100, 0x0930294};
