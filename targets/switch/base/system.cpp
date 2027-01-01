@@ -1,4 +1,6 @@
+// Numbers and registers: switchbrew.org, "SVC".
 #include "base/system.hpp"
+#include "memory_map.hpp"
 
 namespace base {
 namespace {

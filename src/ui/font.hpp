@@ -2,7 +2,8 @@
 // The letters of menus, as one texture (white, alpha: how much is covered), made from the player's own Font_US.sbfarc or Font_EU.sbfarc: a mod brings none.
 // Without that file a built-in font stands in. The rows from 512 on are free: a mod can put pictures there.
 //
-// The file: Yaz0 around a SARC of BFFNT 4 fonts, each a BNTX texture in BC4. No game is needed here.
+// The file: Yaz0 around a SARC of fonts, each with one picture or more in BC4. The Switch's are BFFNT 4 with a BNTX in it, the Wii U's BFFNT 3 with the
+// bare picture, and all numbers the other way round. No game is needed here.
 #include <cstdint>
 #include "base/root.hpp"
 #include "font5x7.hpp"
@@ -39,11 +40,11 @@ struct Fonts {
 namespace impl {
 
 struct View {
-    const uint8_t* p; uint32_t n;
+    const uint8_t* p; uint32_t n; bool big = false;        // big: the upper half of a number comes first
     bool Has(uint64_t o, uint64_t k) const { return o <= n && k <= n - o; }
     uint8_t U8(uint64_t o) const { return Has(o, 1) ? p[o] : 0; }
-    uint16_t U16(uint64_t o) const { return static_cast<uint16_t>(U8(o) | (U8(o + 1) << 8)); }
-    uint32_t U32(uint64_t o) const { return U16(o) | (static_cast<uint32_t>(U16(o + 2)) << 16); }
+    uint16_t U16(uint64_t o) const { return static_cast<uint16_t>(U8(big ? o + 1 : o) | (U8(big ? o : o + 1) << 8)); }
+    uint32_t U32(uint64_t o) const { return U16(big ? o + 2 : o) | (static_cast<uint32_t>(U16(big ? o : o + 2)) << 16); }
     bool Tag(uint64_t o, const char* t) const {
         for (int i = 0; i < 4; ++i) if (U8(o + i) != static_cast<uint8_t>(t[i])) return false;
         return Has(o, 4);
@@ -52,7 +53,7 @@ struct View {
         for (uint64_t o = from; o + 4 <= n; o += 4) if (Tag(o, t)) return static_cast<int64_t>(o);
         return -1;
     }
-    View Sub(uint64_t o, uint64_t k) const { return Has(o, k) ? View{p + o, static_cast<uint32_t>(k)} : View{p, 0}; }
+    View Sub(uint64_t o, uint64_t k) const { return Has(o, k) ? View{p + o, static_cast<uint32_t>(k), big} : View{p, 0}; }
 };
 
 // Returns the decompressed size, 0 on bad data.
@@ -104,6 +105,14 @@ inline uint32_t BlockAt(uint32_t x, uint32_t y, uint32_t row, uint32_t size, uin
     const uint32_t gob = y / 8 / tall * wide * tall + xb / 64 * tall + y / 8 % tall;
     return gob * 512 + xi / 32 * 256 + yi / 2 * 64 + xi % 32 / 16 * 32 + yi % 2 * 16 + xi % 16;
 }
+// The same for the Wii U: its chip spreads a picture over two pipes and four banks of memory (AMD's "2D tiled thin"), 256 bytes at a time.
+// width: of the picture in blocks, of 8 bytes each. turn: each picture of a file starts at another bank.
+inline uint32_t BlockAtWiiU(uint32_t x, uint32_t y, uint32_t width, uint32_t turn) {
+    const uint32_t inside = (x & 1) | (y & 1) << 1 | (x & 6) << 1 | (y & 6) << 3;                  // of a field of 8 x 8
+    const uint32_t pipe = (x >> 3 ^ y >> 3) & 1, bank = ((x >> 3 ^ y >> 5) & 1) | ((x >> 4 ^ y >> 4) & 1) << 1;
+    const uint32_t at = inside * 8 + (x / 32 + width / 32 * (y / 16)) * 512;                       // a group is 32 x 16 blocks, 4096 bytes
+    return (at & ~255u) << 3 | ((pipe | bank << 1) ^ (turn & 7)) << 8 | (at & 255);
+}
 // One of the 4 x 4 pixels of a BC4 block.
 inline uint8_t Bc4(const uint8_t* block, uint32_t pixel) {
     const uint32_t a = block[0], b = block[1];
@@ -122,7 +131,8 @@ struct FontFile {
     View f;
     uint32_t cellW, cellH, cols, rows, sheetW, sheetH, layers, blockHeight, layerSize;
     uint64_t pixels, cmap, cwdh;
-    bool ok;
+    uint32_t wide = 0;                         // the Wii U's: of a picture with what fills its rows up, in pixels
+    bool ok, bare = false;                     // bare: the Wii U's, no BNTX around the picture
 
     explicit FontFile(const View& v) : f(v), ok(false) {
         cellW = cellH = cols = rows = sheetW = sheetH = layers = blockHeight = layerSize = 0;
@@ -134,6 +144,17 @@ struct FontFile {
         cellW = f.U8(tglp + 8); cellH = f.U8(tglp + 9);
         cols = f.U16(tglp + 0x14); rows = f.U16(tglp + 0x16);
         const uint64_t bntx = f.U32(tglp + 0x1c);
+        if (f.big) {
+            constexpr uint32_t kBc4 = 12;
+            bare = true;
+            layers = f.U8(tglp + 10); layerSize = f.U32(tglp + 12);
+            sheetW = f.U16(tglp + 0x18); sheetH = f.U16(tglp + 0x1a);
+            pixels = bntx;
+            ok = f.U16(tglp + 0x12) == kBc4 && cols && rows && cellW && cellH && layers && layers <= 16 && sheetW && sheetH && sheetH % 64 == 0;
+            wide = ok ? layerSize * 2 / sheetH : 0;
+            ok = ok && wide >= sheetW && wide <= 4096 && wide % 128 == 0 && f.Has(pixels, static_cast<uint64_t>(layers) * layerSize);
+            return;
+        }
         const int64_t t = f.Find(bntx, "BRTI");
         if (t < 0 || !cols || !rows || !cellW || !cellH) return;
         if ((f.U32(t + 0x1c) >> 8) != 0x1d) return;   // BC4
@@ -151,18 +172,19 @@ struct FontFile {
     int Index(uint32_t code) const {
         uint64_t m = cmap;
         for (int guard = 0; m && guard < 64; ++guard) {
-            const uint32_t a = f.U32(m), e = f.U32(m + 4), type = f.U16(m + 8);
-            const uint64_t d = m + 16;
+            const uint32_t a = bare ? f.U16(m) : f.U32(m), e = bare ? f.U16(m + 2) : f.U32(m + 4), type = f.U16(m + (bare ? 4 : 8));
+            const uint64_t d = m + (bare ? 12 : 16);
             if (code >= a && code <= e) {
                 if (type == 0) return static_cast<int>(f.U16(d) + code - a);
                 if (type == 1) { const uint32_t g = f.U16(d + 2 * (code - a)); if (g != 0xffff) return static_cast<int>(g); }
                 if (type == 2) {
                     const uint32_t k = f.U16(d);
-                    for (uint32_t i = 0; i < k; ++i)
+                    for (uint32_t i = 0; bare && i < k; ++i) if (f.U16(d + 2 + 4 * i) == code) return static_cast<int>(f.U16(d + 4 + 4 * i));
+                    for (uint32_t i = 0; !bare && i < k; ++i)
                         if (f.U32(d + 4 + 8 * i) == code) return static_cast<int>(f.U16(d + 8 + 8 * i));
                 }
             }
-            m = f.U32(m + 12);
+            m = f.U32(m + (bare ? 8 : 12));
         }
         return -1;
     }
@@ -185,7 +207,8 @@ struct FontFile {
     uint8_t Sample(uint32_t layer, uint32_t x, uint32_t y) const {
         if (x >= sheetW || y >= sheetH) return 0;
         y = sheetH - 1 - y;
-        const uint64_t o = pixels + static_cast<uint64_t>(layer) * layerSize + BlockAt(x / 4, y / 4, sheetW / 4 * 8, 8, blockHeight);
+        const uint64_t o = pixels + static_cast<uint64_t>(layer) * layerSize +
+                           (bare ? BlockAtWiiU(x / 4, y / 4, wide / 4, layer * 2) : BlockAt(x / 4, y / 4, sheetW / 4 * 8, 8, blockHeight));
         return f.Has(o, 8) ? Bc4(f.p + o, y % 4 * 4 + x % 4) : 0;
     }
 };
@@ -288,7 +311,7 @@ inline void BuildAtlas(Fonts& f, uint8_t* atlas, const uint8_t* sbfarc, uint32_t
     f = Fonts{};
     Shapes(atlas);
     const uint32_t n = size ? Yaz0(sbfarc, size, scratch, scratchCap) : 0;
-    const View sarc{scratch, n};
+    const View sarc{scratch, n, n > 7 && scratch[6] == 0xFE && scratch[7] == 0xFF};
     // Rows 0 to 163 the text, 164 to 391 the headings (at half their size, or they wouldn't fit), 392 to 443 the buttons,
     // 444 to 475 the Sheikah script and, right of it, the shapes, down to 509.
     f.fromGame = n && LoadFont(SarcFile(sarc, "Normal_00.bffnt"), atlas, f.body, 0x20, 0x7e, 0, 0, 1024, 164, 1);

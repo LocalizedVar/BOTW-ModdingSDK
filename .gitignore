@@ -4,5 +4,6 @@
 *.sav
 # Build products.
 build/
+build_tools/zig/
 __pycache__/
 *.pyc

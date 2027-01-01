@@ -1,18 +1,10 @@
 #pragma once
-// The console's system calls this mod needs, and small helpers on top of them.
-// Numbers and registers: switchbrew.org, "SVC".
+// The few things this needs of the console's system, and small helpers on top of them.
 #include <cstddef>
 #include <cstdint>
 
 namespace base {
 
-struct MemoryBlock {          // what svcQueryMemory fills in
-    uint64_t start, size;
-    uint32_t type, attribute, access, ipcCount, deviceCount, padding;
-};
-enum Access : uint32_t { kRead = 1, kWrite = 2, kExecute = 4 };
-
-MemoryBlock QueryMemory(uintptr_t at);
 void DebugText(const char* text, size_t length);
 uint64_t Ticks();                                          // 19.2 million a second, never goes back
 inline constexpr uint64_t kTicksPerSecond = 19200000;

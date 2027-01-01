@@ -19,7 +19,7 @@ struct alignas(16) StartsAt {
         __builtin_memcpy(data + sizeof(name) + 1, &at, sizeof(at));
     }
 };
-static_assert(offsetof(StartsAt, data) == 0x14);
+static_assert(offsetof(StartsAt, data) == 2 * sizeof(void*) + 4);
 
 }  // namespace
 

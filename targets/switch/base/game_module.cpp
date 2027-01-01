@@ -1,6 +1,7 @@
 #include "base/game_module.hpp"
 #include "game/version.hpp"
 #include "base/system.hpp"
+#include "memory_map.hpp"
 
 namespace base {
 namespace {

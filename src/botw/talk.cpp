@@ -34,6 +34,8 @@ TalkText<200> g_Texts[kLabelCount];                        // the screens keep a
 
 #if SWITCH_BUILD
 constexpr unsigned kAddressBits = 39;
+#elif WIIU_BUILD
+constexpr unsigned kAddressBits = 31;
 #else
 constexpr unsigned kAddressBits = 47;                      // a PC, for the tests
 #endif
@@ -123,7 +125,7 @@ void ShowLine() {
     if (!g_SayWaits || Speaking()) return;
     const Text file(kSayTexts), label(kLabels[g_SayNext]), none("");
     using T = const Text*;
-    if (game::g_Column == game::k160) base::Call<void(T, T, T, T, int)>(game::UI_openDungeonTitleOrMessage)(&file, &label, &none, &none, 0);
+    if (game::Has(game::kOtherArguments)) base::Call<void(T, T, T, T, int)>(game::UI_openDungeonTitleOrMessage)(&file, &label, &none, &none, 0);
     else base::Call<void(uintptr_t, T, T, T, T, int)>(game::UI_openDungeonTitleOrMessage)(0, &file, &label, &none, &none, 0);
     const bool shown = Speaking();
     if (!shown && ++g_SayTries < 60) return;               // the screen may have to be loaded first

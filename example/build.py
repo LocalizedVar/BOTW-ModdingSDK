@@ -1,4 +1,5 @@
-"""python -I build.py : builds build/exefs/subsdk9. Put the folder exefs into load/01007EF00011E000/<a name>/ of the emulator."""
+"""python -I build.py : builds build/exefs/subsdk9. Put the folder exefs into load/01007EF00011E000/<a name>/ of the emulator.
+python -I build.py wiiu : builds build/wiiu/cemu/Example. Put the folder Example into graphicPacks/ of Cemu."""
 import os
 import sys
 
@@ -10,7 +11,10 @@ import sdk  # noqa: E402
 
 
 def main():
-    return 0 if sdk.build(os.path.join(HERE, 'build'), 'Example', [os.path.join(HERE, 'src')], versions=sdk.VERSIONS) else 1
+    out, sources = os.path.join(HERE, 'build'), [os.path.join(HERE, 'src')]
+    if 'wiiu' in sys.argv:
+        return 0 if sdk.build(os.path.join(out, 'wiiu'), 'Example', sources, target='wiiu') else 1
+    return 0 if sdk.build(out, 'Example', sources, versions=sdk.VERSIONS) else 1
 
 
 if __name__ == '__main__':

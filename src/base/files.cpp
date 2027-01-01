@@ -19,15 +19,17 @@ struct Path {                                  // the one the game gave, or ours
     Path(const char* p, FileUse use) : path(GamePath(p, use, other)) {}
 };
 
+void Mount(const char* when) {
+    const uint32_t rc = nn::fs::MountSdCardForDebug("sd");
+    Log("SD card %s (%x), %s", rc ? "NOT mounted" : "mounted", rc, when);
+    __atomic_store_n(&g_State, rc ? 3u : 2u, __ATOMIC_RELEASE);
+}
+
 // The game's own OpenFile goes through here, and through nothing but the first call's work.
 uint32_t OnGameOpensFile(nn::fs::FileHandle* out, const char* path, int mode) {
     uint32_t no = 0;
     if (__atomic_load_n(&g_State, __ATOMIC_ACQUIRE) == 0 &&
-        __atomic_compare_exchange_n(&g_State, &no, 1u, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
-        const uint32_t rc = nn::fs::MountSdCardForDebug("sd");
-        Log("SD card %s (%x), the game's first file is %s", rc ? "NOT mounted" : "mounted", rc, path);
-        __atomic_store_n(&g_State, rc ? 3u : 2u, __ATOMIC_RELEASE);
-    }
+        __atomic_compare_exchange_n(&g_State, &no, 1u, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) Mount(path);
     const Path p(path, mode & nn::fs::kOpenWrite ? FileUse::Write : FileUse::Read);
     return nn::fs::OpenFile(out, p.path, mode);
 }
@@ -89,7 +91,10 @@ bool WritePart(const char* path, const void* from, size_t size) {
 
 }  // namespace
 
-void StartFiles() { ReplaceImport(game::slot_OpenFile, OnGameOpensFile); }
+void StartFiles() {
+    if (game::Has(game::slot_OpenFile)) ReplaceImport(game::slot_OpenFile, OnGameOpensFile);
+    else if (!g_State) Mount("at the start");              // the Wii U: its files work before the game does
+}
 void RedirectFiles(RedirectFunction redirect, CommitFunction commit) {
     g_Redirect = redirect;
     g_Commit = commit;

@@ -49,6 +49,33 @@ static Bytes MakeFont() {
     for (size_t i = 0x400; i < f.size(); i += 8) f[i] = 255;                                         // BC4: every pixel is the first value
     return f;
 }
+static void SetBig(Bytes& b, size_t at, uint32_t v, int size = 4) { for (int i = 0; i < size; ++i) Set(b, at + i, v >> 8 * (size - 1 - i), 1); }
+// The same letters as the Wii U has them: two pictures of 128 x 64, the second one all empty but for its first block.
+static Bytes MakeFontWiiU() {
+    Bytes f;
+    Tag(f, 0, "FFNT");
+    Tag(f, 0x14, "FINF"); SetBig(f, 0x14 + 0x18, 0x100); SetBig(f, 0x14 + 0x1c, 0x80);
+    Tag(f, 0x40, "TGLP"); Set(f, 0x48, 8, 1); Set(f, 0x49, 8, 1); Set(f, 0x4a, 2, 1); SetBig(f, 0x4c, 4096); SetBig(f, 0x52, 12, 2);
+    SetBig(f, 0x54, 10, 2); SetBig(f, 0x56, 5, 2); SetBig(f, 0x58, 96, 2); SetBig(f, 0x5a, 64, 2); SetBig(f, 0x5c, 0x1000);
+    SetBig(f, 0x80, 0x20, 2); SetBig(f, 0x82, 0x3f, 2); SetBig(f, 0x84, 0, 2); SetBig(f, 0x88, 0xa0); SetBig(f, 0x8c, 0, 2);            // one after the other
+    SetBig(f, 0xa0, 0x40, 2); SetBig(f, 0xa2, 0x7e, 2); SetBig(f, 0xa4, 2, 2); SetBig(f, 0xa8, 0); SetBig(f, 0xac, 1, 2);               // one by one: only A
+    SetBig(f, 0xae, 'A', 2); SetBig(f, 0xb0, 33, 2);
+    SetBig(f, 0x102, 94, 2);
+    for (int i = 0; i < 95; ++i) { Set(f, 0x108 + 3 * i, 1, 1); Set(f, 0x109 + 3 * i, 8, 1); Set(f, 0x10a + 3 * i, 9, 1); }
+    f.resize(0x1000 + 2 * 4096, 0);
+    for (size_t i = 0x1000; i < 0x2000; i += 8) f[i] = 255;
+    return f;
+}
+static Bytes MakeArchiveWiiU(const Bytes& font) {
+    uint32_t h = 0;
+    for (const char* c = "Normal_00.bffnt"; *c; ++c) h = h * 101 + static_cast<uint8_t>(*c);
+    Bytes s;
+    Tag(s, 0, "SARC"); SetBig(s, 4, 0x14, 2); SetBig(s, 6, 0xFEFF, 2); SetBig(s, 0xc, 0x40);
+    Tag(s, 0x14, "SFAT"); SetBig(s, 0x1a, 1, 2); SetBig(s, 0x1c, 101); SetBig(s, 0x20, h); SetBig(s, 0x2c, static_cast<uint32_t>(font.size()));
+    s.resize(0x40);
+    s.insert(s.end(), font.begin(), font.end());
+    return s;
+}
 static Bytes MakeArchive(const Bytes& font) {
     uint32_t h = 0;
     for (const char* c = "Normal_00.bffnt"; *c; ++c) h = h * 101 + static_cast<uint8_t>(*c);
@@ -89,11 +116,24 @@ static void FontFiles() {
     Build(good);
     const Glyph& a = g_Fonts.body.g[static_cast<unsigned>('A')];
     Check(g_Fonts.fromGame && !g_Fonts.icons && a.w == 8 && a.h == 8 && a.advance == 9 && g_Atlas[(a.y * kAtlasW + a.x) * 4 + 3] == 255, "a font of the game");
+    Build(Pack(MakeArchiveWiiU(MakeFontWiiU())));
+    const Glyph& z = g_Fonts.body.g[static_cast<unsigned>('0')];
+    Check(g_Fonts.fromGame && z.w == 8 && z.h == 8 && z.advance == 9 && g_Atlas[(z.y * kAtlasW + z.x) * 4 + 3] == 255 && g_Fonts.body.g['A'].w == 8 &&
+          !g_Fonts.body.g['B'].w, "a font of the Wii U's game");
+    std::vector<bool> taken(256 * 128);
+    bool once = true;
+    for (uint32_t y = 0; y < 128; ++y)
+        for (uint32_t x = 0; x < 256; ++x) {
+            const uint32_t at = impl::BlockAtWiiU(x, y, 256, 2);
+            once = once && at % 8 == 0 && at / 8 < taken.size() && !taken[at / 8];
+            if (once) taken[at / 8] = true;
+        }
+    Check(once, "every block of the Wii U's picture has a place of its own");
     Build({});
     Check(!g_Fonts.fromGame && g_Fonts.body.ok && g_Fonts.title.ok, "without a file the built-in one");
     std::mt19937 r(1);
-    const Bytes font = MakeFont();
-    unsigned read = 0;
+    const Bytes font = MakeFont(), fontWiiU = MakeFontWiiU();
+    unsigned read = 0, readWiiU = 0;
     for (int k = 0; k < 400; ++k) {                        // a few bytes of the headers are something else, or the end is missing
         Bytes f = font;
         for (unsigned n = 1 + r() % 4; n; --n) f[r() % 0x2c8] = static_cast<uint8_t>(r() % 3 ? r() : 255);
@@ -101,6 +141,14 @@ static void FontFiles() {
         const AtTheEnd in(f);
         Font out_{};
         read += impl::LoadFont({in.p, static_cast<uint32_t>(f.size())}, g_Atlas.data(), out_, 0x20, 0x7e, 0, 0, 1024, 164, 1);
+    }
+    for (int k = 0; k < 400; ++k) {
+        Bytes f = fontWiiU;
+        for (unsigned n = 1 + r() % 4; n; --n) f[r() % 0x108] = static_cast<uint8_t>(r() % 3 ? r() : 255);
+        if (r() % 4 == 0) f.resize(r() % f.size());
+        const AtTheEnd in(f);
+        Font out_{};
+        readWiiU += impl::LoadFont({in.p, static_cast<uint32_t>(f.size()), true}, g_Atlas.data(), out_, 0x20, 0x7e, 0, 0, 1024, 164, 1);
     }
     for (int k = 0; k < 400; ++k) {
         Bytes f = good;
@@ -111,8 +159,8 @@ static void FontFiles() {
         const AtTheEnd archive(MakeArchive(font));
         impl::SarcFile({archive.p, static_cast<uint32_t>(r() % 0x500)}, "Normal_00.bffnt");
     }
-    printf("      %u of 400 broken fonts could still be read\n", read);
-    Check(read > 0 && read < 400, "broken files: nothing is read behind their end");
+    printf("      %u and %u of 400 broken fonts could still be read\n", read, readWiiU);
+    Check(read > 0 && read < 400 && readWiiU > 0 && readWiiU < 400, "broken files: nothing is read behind their end");
 }
 
 static void Words() {

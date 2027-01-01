@@ -1,4 +1,5 @@
 #include "map.hpp"
+#include <atomic>
 #include <cstring>
 #include "base/hook.hpp"
 #include "base/log.hpp"
@@ -11,7 +12,7 @@ namespace {
 
 // ---- stamps: where the game's menus are calculated, which is not the thread of the actors ----
 struct { Stamp kind; float at[3]; } g_Stamp;               // written before g_Stamped is OnItsWay
-Stamped g_Stamped = Stamped::Nothing;
+std::atomic<Stamped> g_Stamped{Stamped::Nothing};
 
 Stamped Put() {
     const uintptr_t map = base::Variable<uintptr_t>(game::var_MapData);
@@ -32,7 +33,7 @@ Stamped Put() {
 base::Hook<void(uintptr_t)> g_Menus;
 void OnMenus(uintptr_t manager) {
     g_Menus.original(manager);
-    if (__atomic_load_n(&g_Stamped, __ATOMIC_ACQUIRE) == Stamped::OnItsWay) __atomic_store_n(&g_Stamped, Put(), __ATOMIC_RELEASE);
+    if (g_Stamped.load(std::memory_order_acquire) == Stamped::OnItsWay) g_Stamped.store(Put(), std::memory_order_release);
 }
 
 // ---- fast travel goes to a place with a name: we have one of our own ----
@@ -87,19 +88,19 @@ bool Started() {
 void StartMap() {
     if (g_Menus.original) return;
     g_Menus.Set(game::Manager_calcFrame, OnMenus);
-    if (game::g_Column == game::k160) g_Position160.Set(game::SceneMgr_getMapPosition, OnPosition160);
+    if (game::Has(game::kOtherArguments)) g_Position160.Set(game::SceneMgr_getMapPosition, OnPosition160);
     else g_Position.Set(game::SceneMgr_getMapPosition, OnPosition);
     StartWorld();
     OnFrame(Hold);
 }
 
 bool PutStamp(Stamp kind, float x, float y, float z) {
-    if (!Started() || __atomic_load_n(&g_Stamped, __ATOMIC_ACQUIRE) == Stamped::OnItsWay || !Sane(x, y, z)) return false;
+    if (!Started() || g_Stamped.load(std::memory_order_acquire) == Stamped::OnItsWay || !Sane(x, y, z)) return false;
     g_Stamp = {kind, {x, y, z}};
-    __atomic_store_n(&g_Stamped, Stamped::OnItsWay, __ATOMIC_RELEASE);
+    g_Stamped.store(Stamped::OnItsWay, std::memory_order_release);
     return true;
 }
-Stamped LastStamp() { return __atomic_load_n(&g_Stamped, __ATOMIC_ACQUIRE); }
+Stamped LastStamp() { return g_Stamped.load(std::memory_order_acquire); }
 
 bool MayTravel() { return !base::Call<bool()>(game::isWarpProhibited)(); }
 

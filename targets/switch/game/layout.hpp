@@ -7,6 +7,7 @@ namespace game {
 // How a version is built
 inline constexpr Number kSlotsAreDirect{kAbsent, kAbsent, 1, kAbsent};         // slot_GraphicsNvn, _InfoData, ..Vtable are the thing itself: base::Slot()
 inline constexpr Number kManyPadStates{1, 1, 1, kAbsent};                      // GetNpadStates(states, count, id), else GetNpadState(state, id)
+inline constexpr Number kOtherArguments{kAbsent, kAbsent, 1, kAbsent};         // SceneMgr_getMapPosition and UI_openDungeonTitleOrMessage take other ones
 
 inline constexpr uint32_t Actor_name = 0x10;               // const char*
 inline constexpr uint32_t Actor_hash = 0x640;              // which object of the map it is

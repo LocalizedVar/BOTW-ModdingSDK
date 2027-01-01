@@ -25,7 +25,7 @@ import game  # noqa: E402
 with open(os.path.join(ROOT, 'targets', 'switch', 'game', 'number.hpp'), encoding='utf-8') as numbers:
     COLUMNS = re.search(r'enum Column[^{]*{([^}]*)}', numbers.read())[1].count(',')       # without kNoColumn
 PC_ONLY = '--pc' in sys.argv
-ON_PC = ['arm64_test', 'pose_test', 'base_test', 'botw_test', 'calls_test', 'save_test', 'talk_test', 'ui_test', 'inspector_test']
+ON_PC = ['arm64_test', 'ppc_test', 'pose_test', 'base_test', 'botw_test', 'calls_test', 'save_test', 'talk_test', 'ui_test', 'inspector_test']
 CONSOLE_ONLY = ('base/hook.hpp', 'botw/proc.hpp', 'botw/table.hpp', 'botw/actors.hpp', 'botw/link_twin.hpp',
                 'botw/puppet.hpp')                         # need the console's compiler
 FOR_EACH_COLUMN = ['calls_test', 'save_test', 'talk_test']   # once for each version of the game
@@ -86,6 +86,8 @@ def lines_ok():                                            # one thing per line:
     long = []
     for top in ('src', 'targets', 'tests', 'build_tools', 'example'):
         for folder, _, names in os.walk(os.path.join(ROOT, top)):
+            if os.path.join('build_tools', 'zig') in folder:   # not ours
+                continue
             for name in names:
                 if name.endswith(('.cpp', '.hpp', '.py')):
                     with open(os.path.join(folder, name), encoding='utf-8') as f:
@@ -265,6 +267,27 @@ def flag_names_ok(tmp):                                    # the file for ui::In
     return good
 
 
+def wiiu_ok(tmp):                                          # the same empty mod for the Wii U, and that both consoles' tables have the same names
+    def names(target, file):
+        with open(os.path.join(ROOT, 'targets', target, 'game', file), encoding='utf-8') as f:
+            return set(re.findall(r'^inline constexpr Number (\w+)\{', f.read(), re.M))
+    lost = [n for file in ('addresses.hpp', 'layout.hpp') for n in sorted(names('switch', file) - names('wiiu', file))]
+    if lost:
+        print('targets/wiiu/game: missing are ' + ', '.join(lost))
+    if PC_ONLY:
+        return not lost
+    out = os.path.join(tmp, 'wiiu')
+    good = sdk.build(out, 'Empty', [os.path.join(tmp, 'empty')], target='wiiu')
+    pack = os.path.join(out, 'cemu', 'Empty')
+    good = good and sorted(os.listdir(pack)) == ['patch_mod.asm', 'rules.txt']
+    if good:
+        with open(os.path.join(pack, 'patch_mod.asm')) as f:
+            text = f.read()
+        good = 'moduleMatches = 0x6267BFD0' in text and re.search(r'^0x03C70404 = ba _start$', text, re.M | re.I)
+    print('Wii U: ' + ('ok' if good else 'WRONG'))
+    return bool(good) and not lost
+
+
 def zip_ok(tmp):
     out = os.path.join(tmp, 'zip')
     os.makedirs(os.path.join(out, 'exefs'))
@@ -285,7 +308,7 @@ with tempfile.TemporaryDirectory() as tmp:
     with ThreadPoolExecutor(4) as pc, ThreadPoolExecutor(2) as console:
         tests = [pc.submit(on_pc, name, tmp) for name in ON_PC] + [pc.submit(headers_ok, tmp)]
         builds = [] if PC_ONLY else [console.submit(empty_mod, tmp, v) for v in [sdk.VERSIONS, *((v,) for v in sdk.VERSIONS)]]
-        builds += [console.submit(f, tmp) for f in (build_id_ok, zip_ok, flag_names_ok)]
+        builds += [console.submit(f, tmp) for f in (build_id_ok, zip_ok, flag_names_ok, wiiu_ok)]
         if not PC_ONLY:
             builds += [console.submit(f, tmp) for f in (together_ok, inside_ok)]
     print('\n'.join(t.result()[0] for t in tests))

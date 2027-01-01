@@ -24,9 +24,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import nso  # noqa: E402
+import wiiu  # noqa: E402
 
-TARGETS = {'switch': 'SWITCH'}                        # folder in targets/: platform in a release's name
+TARGETS = {'switch': 'SWITCH', 'wiiu': 'WIIU'}         # folder in targets/: platform in a release's name
 VERSIONS = ('1.9.0', '1.8.2', '1.8.1', '1.6.0', '1.0.0')       # of the game, all that the SDK has the numbers of (targets/switch/game/version.hpp)
+WIIU_VERSIONS = ('1.5.0',)                            # the same for the Wii U (targets/wiiu/game/version.hpp)
 DEFAULT = ('1.9.0',)                                  # what a mod is made for unless it says more: it may have numbers of its own
 GCC = os.path.join(os.environ.get('DEVKITPRO_WIN', 'C:/devkitPro'), 'devkitA64', 'bin', 'aarch64-none-elf-g++')
 MACHINE = ['-march=armv8-a+crc', '-mtune=cortex-a57', '-fPIC', '-mtp=tpidrro_el0']
@@ -64,15 +66,17 @@ def build_id(out, name, sources, include=(), defines=(), target='switch', versio
     headers = ('.hpp', '.h', '.inc')
     files = files_in([os.path.join(ROOT, 'src'), *map(os.path.abspath, sources), os.path.join(ROOT, 'targets', target)], ('.cpp', '.S', *headers), out)
     files += [f for f in files_in(map(os.path.abspath, include), headers, out) if f not in files]
-    files += [os.path.join(HERE, f) for f in ('sdk.py', 'nso.py', 'module.ld', 'exports.txt')]       # the compiler's options are in the first
+    tools = ('sdk.py', 'wiiu.py') if target == 'wiiu' else ('sdk.py', 'nso.py', 'module.ld', 'exports.txt')
+    files += [os.path.join(HERE, f) for f in tools]        # the compiler's options are in the first
     for f in files:
         seen.update(os.path.basename(f).encode() + open(f, 'rb').read())
     return seen.hexdigest()[:8]
 
 
-def build(out, name, sources, include=(), defines=(), target='switch', versions=DEFAULT):
-    """name: in front of the mod's lines in the log. sources: folders. versions: of the game; in others the mod does nothing. True if all went well."""
-    return make(out, name, [Mod(name, sources, include, defines)], target, versions)
+def build(out, name, sources, include=(), defines=(), target='switch', versions=None):
+    """name: in front of the mod's lines in the log. sources: folders. versions: of the game; in others the mod does nothing. True if all went well.
+    target='wiiu': makes out/cemu/<name>, a graphic pack for Cemu, instead of out/exefs."""
+    return make(out, name, [Mod(name, sources, include, defines)], target, versions or (WIIU_VERSIONS if target == 'wiiu' else DEFAULT))
 
 
 def shared_names(tools, objects):                      # what two mods both have, though each has its own: the linker would take one for both
@@ -95,7 +99,8 @@ def build_together(out, name, mods, target='switch', versions=VERSIONS):
 
 
 def make(out, name, mods, target, versions, together=False):
-    if unknown := {*versions, *(v for m in mods for v in m.versions)} - set(VERSIONS):
+    its_versions = WIIU_VERSIONS if target == 'wiiu' else VERSIONS
+    if unknown := {*versions, *(v for m in mods for v in m.versions if together)} - set(its_versions):
         raise ValueError(f'no numbers for version {", ".join(sorted(unknown))}')
     out = os.path.abspath(out)
     os.makedirs(os.path.join(out, 'obj'), exist_ok=True)
@@ -126,10 +131,13 @@ def make(out, name, mods, target, versions, together=False):
             f.write('#include "game/version.hpp"\n' + ''.join(f'void ModMain_{m.name}();\n' for m in mods) + 'void ModMain() {\n' + ''.join(starts) + '}\n')
         jobs.append((None, path, [*names, *ours]))
 
+    environment = wiiu.environment() if target == 'wiiu' else None
+
     def compile_one(job):
         i, (owner, path, flags) = job
         obj = os.path.join(out, 'obj', f'{i}_{os.path.basename(path)}.o')
-        r = subprocess.run([GCC, *MACHINE, *([] if path.endswith('.S') else CODE), *flags, '-c', path, '-o', obj], capture_output=True, text=True)
+        compiler = wiiu.compile_command(path) if target == 'wiiu' else [GCC, *MACHINE, *([] if path.endswith('.S') else CODE)]
+        r = subprocess.run([*compiler, *flags, '-c', path, '-o', obj], capture_output=True, text=True, env=environment)
         return r.returncode, r.stderr, obj
 
     with ThreadPoolExecutor(os.cpu_count()) as ex:
@@ -144,6 +152,8 @@ def make(out, name, mods, target, versions, together=False):
         if both := shared_names(GCC.replace('g++', 'nm'), objects):
             print('These names are in more than one mod. Put them into a namespace of the mod, or an unnamed one:\n  ' + '\n  '.join(both[:20]))
             return False
+    if target == 'wiiu':
+        return wiiu.finish(out, name, [o for _, _, o in done])
     elf = os.path.join(out, 'mod.elf')
     r = subprocess.run([GCC, *LINK, *[o for _, _, o in done], '-lgcc', '-Wl,-Map=' + os.path.join(out, 'mod.map'), '-o', elf], capture_output=True, text=True)
     if r.stderr:

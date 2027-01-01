@@ -51,7 +51,7 @@ private:
 // Makes the game call `ours` for a function it imports from the SDK. `slot` is where
 // `main` keeps that function's address.
 template <class R, class... A>
-bool ReplaceImport(uint32_t slot, R (*ours)(A...)) { return detail::ReplaceSlot(slot, reinterpret_cast<void*>(ours)); }
+bool ReplaceImport(uint32_t slot, R (*ours)(A...)) { return game::Has(slot) && detail::ReplaceSlot(slot, reinterpret_cast<void*>(ours)); }
 
 // Stops at one instruction inside a function, for what the compiler has built into others.
 //
