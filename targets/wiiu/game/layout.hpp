@@ -6,7 +6,7 @@
 namespace game {
 
 // How a version is built
-inline constexpr Number kSlotsAreDirect{kAbsent};         // slot_GraphicsNvn, _InfoData, ..Vtable are the thing itself: base::Slot()
+inline constexpr Number kSlotsAreDirect{1};         // slot_GraphicsNvn, _InfoData, ..Vtable are the thing itself: base::Slot()
 inline constexpr Number kManyPadStates{kAbsent};                      // GetNpadStates(states, count, id), else GetNpadState(state, id)
 inline constexpr Number kOtherArguments{kAbsent};         // SceneMgr_getMapPosition and UI_openDungeonTitleOrMessage take other ones
 

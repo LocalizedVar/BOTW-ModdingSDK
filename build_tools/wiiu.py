@@ -19,7 +19,7 @@ MACHINE = ['--target=powerpc-linux-musleabihf', '-mcpu=750']
 CODE = ['-std=c++20', '-O2', '-g0', '-fvisibility=hidden', '-ffunction-sections', '-fdata-sections', '-fno-exceptions', '-fno-rtti',
         '-fno-threadsafe-statics', '-fno-asynchronous-unwind-tables', '-fno-unwind-tables', '-fno-math-errno', '-fno-strict-aliasing', '-fno-builtin',
         '-fno-pic', '-fno-stack-protector', '-fno-sanitize=all', '-Wall', '-Wextra', '-Wno-unused-parameter', '-Wno-missing-braces',
-        '-Wno-invalid-offsetof', '-Wno-atomic-alignment', '-Wno-unused-but-set-variable', '-DWIIU_BUILD=1']
+        '-Wno-invalid-offsetof', '-Wno-atomic-alignment', '-Wno-unused-but-set-variable', '-DCONSOLE_BUILD=1', '-DWIIU_BUILD=1']
 CHECKSUM = 0x6267BFD0                                  # of the game's program, 1.5.0 in every region
 TITLES = '00050000101C9300,00050000101C9400,00050000101C9500'
 VARIABLES = 0x40000000                                 # where the linker puts what has no content yet: memory of its own, not in the patch
@@ -246,6 +246,10 @@ def link(out, objects):
         return Elf(f.read()), {n: known[n] for n in imports}
 
 
+def numbers_as_text(numbers):                          # many in a line: the time Cemu takes grows with the square of the lines
+    return ['.int ' + ','.join(f'0x{n:X}' for n in numbers[i:i + 128]) for i in range(0, len(numbers), 128)]
+
+
 def patch(elf, imports):
     """The text of the patch, and how many bytes the mod takes: in it, and for its variables"""
     where = {name: value for name, value, section in elf.symbols() if name and section}
@@ -273,8 +277,12 @@ def patch(elf, imports):
     half = lambda v: {'high': v >> 16, 'low': v & 0xFFFF}
     numbers = {f'{name}_{k}': v for name, n in (('size', variables), ('image', len(image))) for k, v in half(n).items()}
     lines = ['[Mod]', f'moduleMatches = 0x{CHECKSUM:08X}', '.origin = codecave', '_image:']
-    lines += [calls.get(at) or f'.int 0x{struct.unpack_from(">I", image, at)[0]:08X}' for at in range(0, len(image), 4)]
-    lines += ['_table:', *(f'.int 0x{v:08X}' for v in table), '_tableEnd:']
+    at = 0
+    for call in [*sorted(calls), len(image)]:
+        lines += numbers_as_text(struct.unpack_from(f'>{(call - at) // 4}I', image, at))
+        lines += [calls[call]] if call in calls else []
+        at = call + 4
+    lines += ['_table:', *numbers_as_text(table), '_tableEnd:']
     lines += START.format(**numbers, module_start=where['ModuleStart'], start=start, after=start + 4).split('\n')
     return '\n'.join(lines) + '\n', len(image), variables
 

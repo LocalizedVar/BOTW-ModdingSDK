@@ -35,7 +35,7 @@ MACHINE = ['-march=armv8-a+crc', '-mtune=cortex-a57', '-fPIC', '-mtp=tpidrro_el0
 CODE = ['-std=gnu++20', '-O2', '-g0', '-fvisibility=hidden', '-fvisibility-inlines-hidden', '-ffunction-sections', '-fdata-sections',
         '-fno-exceptions', '-fno-rtti', '-fno-threadsafe-statics', '-fno-asynchronous-unwind-tables', '-fno-unwind-tables',
         '-fno-math-errno', '-fno-strict-aliasing', '-fno-tree-loop-distribute-patterns', '-Wall', '-Wextra', '-Wno-unused-parameter',
-        '-DSWITCH_BUILD=1']
+        '-DCONSOLE_BUILD=1', '-DSWITCH_BUILD=1']
 LINK = ['-shared', '-nostdlib', '-Wl,-Bsymbolic,-z,now,-z,text,-z,norelro,-z,max-page-size=4096,--gc-sections,--hash-style=both,'
         '-init=ModuleStart,--no-dynamic-linker,--no-warn-rwx-segments', '-T', os.path.join(HERE, 'module.ld'),
         '-Wl,--version-script=' + os.path.join(HERE, 'exports.txt')]

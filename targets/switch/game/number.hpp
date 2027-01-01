@@ -1,5 +1,6 @@
 #pragma once
 // A number that differs between versions of the game: an address, or a place in an object. One value per column: 1.9.0, 1.8.2 and 1.8.1, 1.6.0, 1.0.0.
+// A fifth one is for the Wii U (targets/wiiu/game/number.hpp) and not used here.
 #include <cstdint>
 
 namespace game {
@@ -15,7 +16,7 @@ void NumberIsMissing();                        // exists nowhere: a 0 in a table
 
 struct Number {
     uint32_t values[kNoColumn];
-    consteval Number(uint32_t v190, uint32_t v182, uint32_t v160, uint32_t v100) : values{v190, v182, v160, v100} {
+    consteval Number(uint32_t v190, uint32_t v182, uint32_t v160, uint32_t v100, uint32_t = kAbsent) : values{v190, v182, v160, v100} {
         if (!v190 || !v182 || !v160 || !v100) NumberIsMissing();
     }
     operator uint32_t() const { return values[g_Column]; }

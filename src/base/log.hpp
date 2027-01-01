@@ -4,7 +4,7 @@
 
 namespace base {
 
-#if SWITCH_BUILD || WIIU_BUILD
+#if CONSOLE_BUILD
 __attribute__((format(printf, 1, 2))) void Log(const char* format, ...);
 #else
 inline void Log(const char*, ...) {}
