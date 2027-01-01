@@ -90,7 +90,7 @@ inline constexpr uint32_t InfoData_count = 0x44, InfoData_hashes = 0x20, InfoDat
 inline constexpr uint32_t Pouch_lock = 0x10, Pouch_list = 0x4c, Pouch_nodeAt = 0x58, PouchItem_there = 0x15, PouchItem_name = 0x18;
 inline constexpr uint32_t CriticalSection_mutex = kAbsent;    // sead::CriticalSection: its nn::os::MutexType
 inline constexpr Number Player_flurryAsked{kAbsent};    // one byte
-inline constexpr uint32_t Params_objects = kAbsent, ParamObjects_count = kAbsent, ParamObjects_list = kAbsent;
+inline constexpr uint32_t Params_objects = 0x78, ParamObjects_count = 0x240, ParamObjects_list = 0x244;
 inline constexpr uint32_t ParamWeapon = kAbsent, ParamWeapon_linkScale = kAbsent;
 // places in the table of functions
 inline constexpr uint32_t Actor_getLife = InTable(0xe8, 0x2bc), Actor_kill = kAbsent;
@@ -105,12 +105,12 @@ inline constexpr uint32_t TriggerParam_bools = 0x4, TriggerParam_boolList = 0xc,
 inline constexpr uint32_t Flag_getHash = kAbsent, Flag_getValue = kAbsent;
 
 // Cutscenes and what people say
-inline constexpr uint32_t EventPlayer_event = kAbsent, EventPlayer_skipState = kAbsent;  // 0: can't be skipped, 1 and 4: can be, 2: the game asks, 3: skipped
-inline constexpr uint32_t Event_flags = kAbsent, Event_skippedBit = kAbsent;             // 64 bits
-inline constexpr uint32_t LetterAnimControl_types = kAbsent, LetterAnimControl_flush = kAbsent;        // bytes. flush 2: the whole page at once
+inline constexpr uint32_t EventPlayer_event = 0x0, EventPlayer_skipState = 0x8;  // 0: can't be skipped, 1 and 4: can be, 2: the game asks, 3: skipped
+inline constexpr uint32_t Event_flags = 0x278, Event_skippedBit = kAbsent;             // 64 bits
+inline constexpr uint32_t LetterAnimControl_types = 0x3e, LetterAnimControl_flush = 0x40;        // bytes. flush 2: the whole page at once
 inline constexpr uint8_t kFlushAll = 2;
-inline constexpr Number MessageDialog_choices{kAbsent}, MessageDialog_state{kAbsent};
-inline constexpr uint32_t DialogChoices_count = kAbsent;      // one byte of what MessageDialog_choices leads to
+inline constexpr Number MessageDialog_choices{0x1c0}, MessageDialog_state{0x1e8};
+inline constexpr uint32_t DialogChoices_count = 0x41;      // one byte of what MessageDialog_choices leads to
 inline constexpr uint32_t kDialogWaits = 2;                // of the states: the page is there, and A goes on
 inline constexpr uint32_t DialogResult_answer = kAbsent;      // which choice was taken in the last box that closed, -1: none
 // evt::Manager. _running: a byte, not for all kinds of events. _state, bit 8: the last one didn't start.
