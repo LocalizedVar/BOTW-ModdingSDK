@@ -13,8 +13,8 @@ template <class F> void EachActor(F f) {
     const uintptr_t head = system + game::ActorSystem_list;
     const int at = Field<int>(system, game::ActorSystem_nodeAt);
     unsigned n = 0;
-    for (uintptr_t node = Field<uintptr_t>(head, 8); node && node != head && n < kMost; ++n) {
-        const uintptr_t next = Field<uintptr_t>(node, 8), actor = node - static_cast<uintptr_t>(at);
+    for (uintptr_t node = Field<uintptr_t>(head, sizeof(head)); node && node != head && n < kMost; ++n) {
+        const uintptr_t next = Field<uintptr_t>(node, sizeof(node)), actor = node - static_cast<uintptr_t>(at);
         if (Field<uint8_t>(actor, game::BaseProc_state) == game::kStateCalc) f(actor);
         node = next;
     }

@@ -58,6 +58,10 @@ size_t strlen(const char* s) {
     return n;
 }
 
+int strncmp(const char* a, const char* b, size_t n) {
+    for (; n && *a && *a == *b; ++a, ++b) --n;
+    return n ? static_cast<unsigned char>(*a) - static_cast<unsigned char>(*b) : 0;
+}
 int strcmp(const char* a, const char* b) {
     while (*a && *a == *b) { ++a; ++b; KEEP; }
     return static_cast<uint8_t>(*a) - static_cast<uint8_t>(*b);

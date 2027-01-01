@@ -91,6 +91,15 @@ int FSOpenDir(FsClient* client, FsCommand* command, const char* path, uint32_t* 
 int FSReadDir(FsClient* client, FsCommand* command, uint32_t handle, FsEntry* out, int errors);
 int FSCloseDir(FsClient* client, FsCommand* command, uint32_t handle, int errors);
 
+// library: nn_save
+int SAVEOpenFile(FsClient* client, FsCommand* command, uint8_t user, const char* path, const char* mode, uint32_t* handle, int errors);
+int SAVEGetStat(FsClient* client, FsCommand* command, uint8_t user, const char* path, FsStat* out, int errors);
+int SAVERemove(FsClient* client, FsCommand* command, uint8_t user, const char* path, int errors);
+int SAVEFlushQuota(FsClient* client, FsCommand* command, uint8_t user, int errors);
+
+// library: nn_act
+uint8_t GetSlotNo__Q2_2nn3actFv();                         // nn::act::GetSlotNo(): which of the console's users plays
+
 // library: vpad
 int VPADRead(int channel, void* to, uint32_t count, int* error);
 

@@ -9,7 +9,7 @@ namespace botw {
 
 template <class T> T& Field(uintptr_t object, uint32_t at) { return *reinterpret_cast<T*>(object + at); }
 // A function from an object's table.
-template <class S> S* Method(uintptr_t object, uint32_t at) { return reinterpret_cast<S*>(Field<uintptr_t>(Field<uintptr_t>(object, 0), at)); }
+template <class S> S* Method(uintptr_t object, uint32_t at) { return base::Virtual<S>(object, at); }
 
 struct ProcHandle {                                        // act::BaseProcHandle
     uintptr_t unit = 0;

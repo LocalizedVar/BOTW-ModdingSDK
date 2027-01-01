@@ -5,6 +5,7 @@
 namespace game {
 
 struct TextParts { const void* vtable; const char* characters; };          // sead::SafeString
+inline constexpr uint32_t kTextAt = 8;                                     // of those: the characters
 inline constexpr uint32_t kTableStart = 0x10;                              // the first function of a table of virtual functions, from the table's address
 
 // A place for base::Virtual(): which function of an object's table. The table's address is the first thing in the object.

@@ -17,7 +17,7 @@ void NumberIsMissing();                        // exists nowhere: a 0 in a table
 struct Number {
     uint32_t value;
     consteval Number(uint32_t v) : value(v) { if (!v) NumberIsMissing(); }
-    consteval Number(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t v150 = kAbsent) : Number(v150) {}
+    consteval Number(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t v150 = kAbsent) : value(v150) {}      // 0: the first thing in an object
     constexpr operator uint32_t() const { return value; }
 };
 

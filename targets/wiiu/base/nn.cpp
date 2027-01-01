@@ -22,12 +22,18 @@ struct Turn {
 constexpr uint32_t kFailed = 1, kThere = 0x402;            // any number but 0 and kPathNotFound
 uint32_t Result(int status) { return status >= 0 ? 0 : status == kNotFound ? nn::fs::kPathNotFound : kFailed; }
 
-// "sd:/Mod/x" -> "/vol/external01/Mod/x". A path of the game's own ("/vol/content/x") stays as it is.
+// "sd:/Mod/x" -> "/vol/external01/Mod/x". A path of the game's own ("/vol/content/x") stays as it is. "save:/3/x" -> "3/x": a file beside the game's
+// own save of who is playing. The game has made that folder ready before it opens a save.
 struct Path {
     char s[640];
+    bool isSave = false;
     explicit Path(const char* p) {
         constexpr struct { const char* mount; const char* to; } kMounts[] = {{"sd:", "/vol/external01"}, {"content:", "/vol/content"}};
         unsigned n = 0;
+        if (!__builtin_strncmp(p, "save:", 5)) {
+            isSave = true;
+            for (p += 5; *p == '/';) ++p;
+        }
         for (const auto& m : kMounts) {
             const size_t k = __builtin_strlen(m.mount);
             if (__builtin_memcmp(p, m.mount, k < __builtin_strlen(p) ? k : __builtin_strlen(p)) || __builtin_strlen(p) < k) continue;
@@ -42,7 +48,15 @@ struct Path {
 };
 
 uint32_t Number(nn::fs::FileHandle f) { return static_cast<uint32_t>(reinterpret_cast<uintptr_t>(f.file)); }
-bool Stat(const Path& path, FsStat& out) { return FSGetStat(&g_Client, &g_Command, path.s, &out, kAllErrors) >= 0; }
+uint8_t User() { return GetSlotNo__Q2_2nn3actFv(); }
+int Look(const Path& p, FsStat& out) {
+    return p.isSave ? SAVEGetStat(&g_Client, &g_Command, User(), p.s, &out, kAllErrors) : FSGetStat(&g_Client, &g_Command, p.s, &out, kAllErrors);
+}
+bool Stat(const Path& path, FsStat& out) { return Look(path, out) >= 0; }
+int Open(const Path& p, const char* mode, uint32_t& handle) {
+    return p.isSave ? SAVEOpenFile(&g_Client, &g_Command, User(), p.s, mode, &handle, kAllErrors)
+                    : FSOpenFile(&g_Client, &g_Command, p.s, mode, &handle, kAllErrors);
+}
 
 // What each open folder is to be searched for.
 struct Folder { uint32_t handle; int what; bool open; } g_Folders[8];
@@ -85,7 +99,7 @@ uint32_t MountSdCardForDebug(const char*) {
 uint32_t OpenFile(FileHandle* out, const char* path, int mode) {
     const Turn turn;
     uint32_t handle = 0;
-    const int status = FSOpenFile(&g_Client, &g_Command, Path(path).s, mode & kOpenWrite ? "r+" : "r", &handle, kAllErrors);
+    const int status = Open(Path(path), mode & kOpenWrite ? "r+" : "r", handle);
     if (status >= 0) out->file = reinterpret_cast<void*>(static_cast<uintptr_t>(handle));
     return Result(status);
 }
@@ -99,7 +113,7 @@ uint32_t CreateFile(const char* path, long) {              // it grows as it is 
     FsStat there;
     if (Stat(p, there)) return kThere;
     uint32_t handle = 0;
-    const int status = FSOpenFile(&g_Client, &g_Command, p.s, "w", &handle, kAllErrors);
+    const int status = Open(p, "w", handle);
     if (status >= 0) FSCloseFile(&g_Client, &g_Command, handle, kAllErrors);
     return Result(status);
 }
@@ -151,13 +165,14 @@ uint32_t FlushFile(FileHandle file) {
 uint32_t GetEntryType(DirectoryEntryType* out, const char* path) {
     const Turn turn;
     FsStat about;
-    const int status = FSGetStat(&g_Client, &g_Command, Path(path).s, &about, kAllErrors);
+    const int status = Look(Path(path), about);
     if (status >= 0) *out = about.flags & kIsFolder ? kFolder : kFile;
     return Result(status);
 }
 uint32_t DeleteFile(const char* path) {
     const Turn turn;
-    return Result(FSRemove(&g_Client, &g_Command, Path(path).s, kAllErrors));
+    const Path p(path);
+    return Result(p.isSave ? SAVERemove(&g_Client, &g_Command, User(), p.s, kAllErrors) : FSRemove(&g_Client, &g_Command, p.s, kAllErrors));
 }
 uint32_t RenameFile(const char* from, const char* to) {
     const Turn turn;
@@ -205,7 +220,10 @@ uint32_t DeleteDirectoryRecursively(const char* path) {
     FsStat about;
     return Stat(p, about) && about.flags & kIsFolder && DeleteAll(p.s, 0) ? 0 : kFailed;
 }
-uint32_t CommitSaveData(const char*) { return 0; }         // what is written is final
+uint32_t CommitSaveData(const char*) {                     // the game does this after each save, too
+    const Turn turn;
+    return Result(SAVEFlushQuota(&g_Client, &g_Command, User(), kAllErrors));
+}
 
 }  // namespace nn::fs
 

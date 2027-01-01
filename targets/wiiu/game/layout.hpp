@@ -2,6 +2,7 @@
 // Where things are inside the game's objects on the Wii U. Pointers take 4 bytes there, so nearly every place differs from the Switch's.
 // kAbsent: not looked for yet.
 #include "number.hpp"
+#include "objects.hpp"
 
 namespace game {
 
@@ -10,11 +11,11 @@ inline constexpr Number kSlotsAreDirect{1};         // slot_GraphicsNvn, _InfoDa
 inline constexpr Number kManyPadStates{kAbsent};                      // GetNpadStates(states, count, id), else GetNpadState(state, id)
 inline constexpr Number kOtherArguments{kAbsent};         // SceneMgr_getMapPosition and UI_openDungeonTitleOrMessage take other ones
 
-inline constexpr uint32_t Actor_name = kAbsent;               // const char*
-inline constexpr uint32_t Actor_hash = kAbsent;              // which object of the map it is
-inline constexpr uint32_t Actor_matrix = kAbsent;            // 3 rows of 4 floats; the place is their last column
-inline constexpr uint32_t Actor_asList = kAbsent;            // its animations; null if it has none
-inline constexpr uint32_t BaseProc_state = kAbsent;           // one byte, see kStateCalc
+inline constexpr uint32_t Actor_name = 0x4;               // const char*
+inline constexpr uint32_t Actor_hash = 0x408;              // which object of the map it is
+inline constexpr uint32_t Actor_matrix = 0x1f8;            // 3 rows of 4 floats; the place is their last column
+inline constexpr uint32_t Actor_asList = 0x394;            // its animations; null if it has none
+inline constexpr uint32_t BaseProc_state = 0x54;           // one byte, see kStateCalc
 inline constexpr uint32_t BaseProcLinkData_id = kAbsent, BaseProcLinkData_proc = kAbsent, BaseProcLinkData_count = kAbsent;
 inline constexpr uint32_t BaseProcUnit_status = kAbsent;       // 2: the actor is there and waits to be released. 3, 5: it failed
 inline constexpr uint32_t BaseProcUnit_wrong = kAbsent;       // 1: it failed, too
@@ -47,7 +48,7 @@ inline constexpr uint32_t GdtManager_busy = kAbsent;          // counted from Gd
 inline constexpr uint32_t Actor_model = kAbsent;
 inline constexpr uint32_t Actor_flags = kAbsent;
 inline constexpr uint32_t Actor_onlyInMenu = kAbsent;        // of the flags: it only moves and shows while the inventory is open
-inline constexpr uint32_t Actor_params = kAbsent;            // its general parameters are at +0xa8 of that
+inline constexpr uint32_t Actor_params = 0x39c;            // its general parameters are at +0xa8 of that
 inline constexpr uint32_t Actor_scale = kAbsent;             // 3 floats
 inline constexpr uint32_t Actor_isGoing = kAbsent;           // int, 0: it isn't
 inline constexpr uint32_t Actor_opacity = kAbsent, Actor_fade = kAbsent, Actor_noFade = kAbsent, Actor_shown = kAbsent;       // 2 floats, 2 bytes
@@ -72,27 +73,27 @@ inline constexpr uint32_t TreasureBox_actor = kAbsent, TreasureBox_item = kAbsen
 inline constexpr uint32_t TreasureBox_touched = kAbsent;      // one byte: Link opens it, what is in it is handed over next
 inline constexpr uint32_t TreasureBox_body = kAbsent, ChestBody_open = kAbsent;         // null or what one can bump into; one byte of that
 inline constexpr uint32_t Actor_asCtrl = kAbsent;            // plays the animations of a thing; null if it has none
-inline constexpr uint32_t Actor_mapObject = kAbsent, MapObject_flag = kAbsent;         // null if it isn't from the map; the handle of its flag, -1 none
+inline constexpr uint32_t Actor_mapObject = 0x4fc, MapObject_flag = kAbsent;         // null if it isn't from the map; the handle of its flag, -1 none
 
 // Actors, enemies and fights
-inline constexpr uint32_t ActorSystem_list = kAbsent, ActorSystem_nodeAt = kAbsent;   // a sead list of all that are awake; where in an actor its node is
+inline constexpr uint32_t ActorSystem_list = 0xcc, ActorSystem_nodeAt = 0xd8;   // a sead list of all that are awake; where in an actor its node is
 inline constexpr uint32_t Weapon_power = kAbsent;            // act::WeaponModifierInfo: u32 which (bit 0: attack), u32 how much
-inline constexpr uint32_t Ai_actor = kAbsent;                  // of any AI
+inline constexpr uint32_t Ai_actor = 0x0;                  // of any AI
 inline constexpr uint32_t ASList_targets = kAbsent, ASList_target = kAbsent;            // a count and an array
 inline constexpr uint32_t ASTarget_slots = kAbsent, ASTarget_slot = kAbsent;            // likewise
 inline constexpr uint32_t ASSlot_name = kAbsent, ASSlot_plays = kAbsent; // where the animation's name is, a SafeString 8 further on; null: none plays
 inline constexpr uint32_t BaseProc_flags = kAbsent, Actor_isLeaving = kAbsent;         // bit 0: to be deleted; one byte
 inline constexpr Number Player_spin{kAbsent};                   // one byte; bit 7: a spin attack
 // act::InfoData, the table of all actors: how many, their names' CRC-32 in order, the file, and where in it each one's values are
-inline constexpr uint32_t InfoData_count = kAbsent, InfoData_hashes = kAbsent, InfoData_file = kAbsent, InfoData_places = kAbsent;
+inline constexpr uint32_t InfoData_count = 0x44, InfoData_hashes = 0x20, InfoData_file = 0x24, InfoData_places = 0x28;
 // ui::PauseMenuDataMgr: a sead list of what Link has. PouchItem_there: one byte, whether it is in the inventory
-inline constexpr uint32_t Pouch_lock = kAbsent, Pouch_list = kAbsent, Pouch_nodeAt = kAbsent, PouchItem_there = kAbsent, PouchItem_name = kAbsent;
+inline constexpr uint32_t Pouch_lock = 0x10, Pouch_list = 0x4c, Pouch_nodeAt = 0x58, PouchItem_there = 0x15, PouchItem_name = 0x18;
 inline constexpr uint32_t CriticalSection_mutex = kAbsent;    // sead::CriticalSection: its nn::os::MutexType
 inline constexpr Number Player_flurryAsked{kAbsent};    // one byte
 inline constexpr uint32_t Params_objects = kAbsent, ParamObjects_count = kAbsent, ParamObjects_list = kAbsent;
 inline constexpr uint32_t ParamWeapon = kAbsent, ParamWeapon_linkScale = kAbsent;
 // places in the table of functions
-inline constexpr uint32_t Actor_getLife = kAbsent, Actor_kill = kAbsent;
+inline constexpr uint32_t Actor_getLife = InTable(0xe8, 0x2bc), Actor_kill = kAbsent;
 inline constexpr Number Actor_getDamageMgr{kAbsent};
 inline constexpr Number Player_isAttackActive{kAbsent}, Player_isGuard{kAbsent};
 inline constexpr uint32_t DamageMgr_addDamage = kAbsent;
@@ -100,7 +101,7 @@ inline constexpr uint32_t DamageMgr_addDamage = kAbsent;
 inline constexpr Number Player_hasGrace{kAbsent}, Player_hasFairy{kAbsent};
 
 // gdt::TriggerParam: how many yes-or-no flags and whole numbers there are, and where, each list in the order of their hashes. Flag_: in its table
-inline constexpr uint32_t TriggerParam_bools = kAbsent, TriggerParam_boolList = kAbsent, TriggerParam_numbers = kAbsent, TriggerParam_numberList = kAbsent;
+inline constexpr uint32_t TriggerParam_bools = 0x4, TriggerParam_boolList = 0xc, TriggerParam_numbers = 0x10, TriggerParam_numberList = 0x18;
 inline constexpr uint32_t Flag_getHash = kAbsent, Flag_getValue = kAbsent;
 
 // Cutscenes and what people say
@@ -114,7 +115,7 @@ inline constexpr uint32_t kDialogWaits = 2;                // of the states: the
 inline constexpr uint32_t DialogResult_answer = kAbsent;      // which choice was taken in the last box that closed, -1: none
 // evt::Manager. _running: a byte, not for all kinds of events. _state, bit 8: the last one didn't start.
 // EventMetadata_part: of 1.6.0, an object of its own to be deleted
-inline constexpr uint32_t EventMgr_running = kAbsent, EventMetadata_part = kAbsent;
+inline constexpr uint32_t EventMgr_running = 0x174b4, EventMetadata_part = kAbsent;
 inline constexpr Number EventMgr_state{kAbsent};
 // eui::ScreenMgr, and the number of the screen with what a monk says
 inline constexpr uint32_t ScreenMgr_count = kAbsent, ScreenMgr_screens = kAbsent;
@@ -131,7 +132,7 @@ inline constexpr uint32_t Event_size = kAbsent, Event_type = kAbsent, Event_next
 // Link's own numbers, the clock, the map, sounds
 inline constexpr Number Player_gliding{kAbsent};               // act::PlayerBase, what isParagliderOut() reads: one byte
 inline constexpr uint8_t kGliding = 0x80;
-inline constexpr uint32_t PlayerInfo_maxLife = kAbsent;       // float, in quarters of a heart
+inline constexpr uint32_t PlayerInfo_maxLife = 0x64;       // float, in quarters of a heart
 // world::TimeMgr: the time of day, 360 to a day; and the next one, which it takes over by itself, less than 0: none
 inline constexpr uint32_t TimeMgr_time = kAbsent;
 inline constexpr Number TimeMgr_next{kAbsent};

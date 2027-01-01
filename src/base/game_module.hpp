@@ -29,6 +29,9 @@ template <class T> inline T& Variable(uint32_t offset) { return *reinterpret_cas
 
 // Virtual<void(uintptr_t)>(object, place)(object): a virtual function of one of the game's objects. The place is from game::InTable().
 template <class Signature> inline Signature* Virtual(uintptr_t object, uint32_t place) {
+#if WIIU_BUILD
+    if (!game::Has(place)) return reinterpret_cast<Signature*>(MissingFunction());
+#endif
     const uintptr_t table = *reinterpret_cast<const uintptr_t*>(object + (place >> 16));
     return *reinterpret_cast<Signature* const*>(table + (place & 0xffff));
 }
