@@ -284,6 +284,8 @@ def wiiu_ok(tmp):                                          # the same empty mod 
         with open(os.path.join(pack, 'patch_mod.asm')) as f:
             text = f.read()
         good = 'moduleMatches = 0x6267BFD0' in text and re.search(r'^0x03C70404 = ba _start$', text, re.M | re.I)
+        with open(os.path.join(pack, 'rules.txt')) as f:
+            good = good and '[RAM]\nmapping0 = 0x10000000-0x58000000\n' in f.read()       # up to where game_module.cpp asks for
     print('Wii U: ' + ('ok' if good else 'WRONG'))
     return bool(good) and not lost
 

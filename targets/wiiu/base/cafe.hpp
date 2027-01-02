@@ -70,6 +70,7 @@ void OSLockMutex(Mutex* mutex);
 void OSUnlockMutex(Mutex* mutex);
 void OSFastMutex_Lock(void* mutex);
 void OSFastMutex_Unlock(void* mutex);
+void OSGetMemBound(int kind, void** start, uint32_t* size);  // 2: the large memory
 void* MEMGetBaseHeapHandle(int arena);                     // for the start code, like the next one
 void* MEMAllocFromExpHeapEx(void* heap, uint32_t size, int alignment);
 int FSInit();

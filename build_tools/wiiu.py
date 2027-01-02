@@ -327,6 +327,9 @@ def finish(out, name, objects):
         f.write(text)
     with open(os.path.join(folder, 'rules.txt'), 'w', newline='\n') as f:
         f.write(f'[Definition]\ntitleIds = {TITLES}\nname = {name}\npath = "The Legend of Zelda: Breath of the Wild/Mods/{name}"\n'
-                f'description = A mod for version 1.5.0 (V208). Only one of these can run at a time.\nversion = 6\ndefault = 1\n')
+                'description = A mod for version 1.5.0 (V208). Only one of these can run at a time, and not together with Extended Memory.\n'
+                'version = 6\ndefault = 1\n'
+                # 128 MB more than usual; targets/wiiu/base/game_module.cpp gives them to the game.
+                '[RAM]\nmapping0 = 0x10000000-0x58000000\n')
     print(f'{name}: graphic pack, {size} bytes and {variables >> 10} KB of memory')
     return True

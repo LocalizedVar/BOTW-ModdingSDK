@@ -10,7 +10,7 @@ uint64_t Ticks() { return static_cast<uint64_t>(cafe::OSGetSystemTime()) * 1024 
 
 size_t Readable(uintptr_t at, size_t most) {
     // The program with what was put before it, and the memory for everything else. The system gives no finer answer.
-    constexpr struct { uintptr_t start, end; } kParts[] = {{0x01800000, 0x04000000}, {0x10000000, 0x50000000}};
+    constexpr struct { uintptr_t start, end; } kParts[] = {{0x01800000, 0x04000000}, {0x10000000, 0x58000000}};
     for (const auto& p : kParts) if (at >= p.start && at < p.end) return p.end - at < most ? p.end - at : most;
     return 0;
 }
