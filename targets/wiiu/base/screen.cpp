@@ -1,5 +1,6 @@
 // The game draws each picture into a buffer of its own and then has it copied to the one that is shown: for the TV, and for the GamePad.
 // Our drawing goes in right before that copy. The game sets everything up again for its next picture, so nothing has to be put back.
+// Before its first one, while botw::HoldStart() makes it wait, there is no such buffer: then we draw into one of ours.
 #include "base/screen.hpp"
 #include "base/hook.hpp"
 #include "base/log.hpp"
@@ -25,6 +26,7 @@ alignas(4096) uint8_t g_Vertices[kTurns * kTurnSize];
 alignas(4096) uint8_t g_TextureMemory[kPixels];
 alignas(256) uint8_t g_State[0xa100], g_Code[2][256], g_FetchCode[256];
 alignas(4096) uint8_t g_Scratch[kScratchSize];
+alignas(4096) uint8_t g_EarlyPixels[4u << 20];
 
 VertexShader g_VertexShader;
 PixelShader g_PixelShader;
@@ -39,7 +41,7 @@ unsigned g_FrameCount = 0, g_ReadyCount = 0, g_ReadyDone = 0;
 
 enum class Stage { New, Works, Broken };
 Stage g_Stage = Stage::New;
-bool g_HasTexture = false, g_Drawing = false;
+bool g_HasTexture = false, g_Drawing = false, g_GameDraws = false;
 unsigned g_Turn = 0;
 size_t g_Used = 0;
 // What was drawn for the TV: the GamePad gets the same. Where it starts among the vertices, and how many.
@@ -164,7 +166,34 @@ void OnCopyToScreen(const ColorBuffer* from, int to) {
         Prepare(from);
         for (unsigned i = 0; i < g_PartCount; ++i) DrawPart(g_Parts[i]);
     }
+    g_GameDraws = true;
     GX2CopyColorBufferToScanBuffer(from, to);
+}
+
+void OnSwap() {
+    static ColorBuffer s_Early;
+    static enum { kNew, kWorks, kTooBig } s_How = kNew;
+    if (!g_GameDraws && s_How == kNew) {
+        Surface& s = s_Early.surface;
+        s.dim = 1;
+        s.width = 1280;
+        s.height = 720;
+        s.depth = s.mips = s_Early.slices = 1;
+        s.format = 0x1a;                                       // r, g, b, a of 8 bits
+        s.use = 2;                                             // to draw into
+        GX2CalcSurfaceSizeAndAlignment(&s);
+        s.image = g_EarlyPixels;
+        s_How = s.imageSize <= sizeof(g_EarlyPixels) && s.alignment <= 4096 ? kWorks : kTooBig;
+        GX2InitColorBufferRegs(&s_Early);
+        GX2Invalidate(kForTexture, g_EarlyPixels, sizeof(g_EarlyPixels));
+    }
+    if (!g_GameDraws && s_How == kWorks) {
+        GX2ClearColor(&s_Early, 0, 0, 0, 1);
+        DrawPicture(&s_Early);
+        GX2CopyColorBufferToScanBuffer(&s_Early, kTv);
+        GX2CopyColorBufferToScanBuffer(&s_Early, kGamePad);
+    }
+    GX2SwapScanBuffers();
 }
 
 }  // namespace
@@ -175,6 +204,7 @@ void Start() {
     s_Done = true;
     ReplaceCall(game::call_CopyToScreen1, OnCopyToScreen);
     ReplaceCall(game::call_CopyToScreen2, OnCopyToScreen);
+    ReplaceCall(game::call_Swap, OnSwap);
 }
 
 void OnReady(ReadyFunction f) {

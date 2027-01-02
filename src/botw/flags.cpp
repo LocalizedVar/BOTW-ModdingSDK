@@ -14,7 +14,7 @@ struct Manager {
     unsigned Sets() const { return how[1] ? 2 : 1; }
     bool Locked() const { return how[2] || (how[game::GdtManager_busy] & 4); }
     uintptr_t Set(unsigned n) const {
-        const uintptr_t p = Field<uintptr_t>(at, game::GdtManager_sets + 8 * n);
+        const uintptr_t p = Field<uintptr_t>(at, game::GdtManager_sets + sizeof(uintptr_t) * n);
         return p ? Field<uintptr_t>(p, 0) : 0;
     }
 };
@@ -33,7 +33,7 @@ unsigned FlagCount(bool numbers) {
 }
 FlagNow FlagAt(bool numbers, unsigned i) {
     const uintptr_t list = Field<uintptr_t>(ReadSet(), numbers ? game::TriggerParam_numberList : game::TriggerParam_boolList);
-    const uintptr_t flag = list ? Field<uintptr_t>(list, 8 * i) : 0;
+    const uintptr_t flag = list ? Field<uintptr_t>(list, sizeof(uintptr_t) * i) : 0;
     if (!flag) return {};
     return {Method<uint32_t(uintptr_t)>(flag, game::Flag_getHash)(flag),
             numbers ? Method<int(uintptr_t)>(flag, game::Flag_getValue)(flag) : Method<bool(uintptr_t)>(flag, game::Flag_getValue)(flag)};

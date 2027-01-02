@@ -324,6 +324,7 @@ void Step() {
             float across = 9, up = 9, metres = 0;
             const bool seen = botw::InPicture(g_At.X(), g_At.Y() + 1, g_At.Z(), across, up, metres);
             Say(seen && across > -1 && across < 1 && up > -1 && up < 1 && metres > 0.3f && metres < 30, "Link is in the picture");
+            base::Log("he is %.3f across, %.3f up, %.3f metres away", across, up, metres);
             Say(botw::LinkLook(g_Look) && botw::LinkPose(g_Pose), "what he wears and how he stands");
             base::Log("he wears %s, %s, %s and has %s, %s, %s", g_Look.clothes[0], g_Look.clothes[1], g_Look.clothes[2],
                       g_Look.weapon[0], g_Look.weapon[1], g_Look.weapon[2]);
@@ -577,6 +578,7 @@ void Step() {
                 botw::KillActor(s_Enemy);
             }
             if (since < 134 || (since < 400 && g_Puppet.Actor())) return;
+            base::Log("%u frames later, told of %u", since - 134, g_GoneEnemies.load());
             Say(!g_Puppet.Actor() && g_GoneEnemies, "it is killed, and the mod is told");
             return Next();
         }

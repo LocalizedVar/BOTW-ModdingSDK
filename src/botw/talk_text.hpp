@@ -1,5 +1,6 @@
 #pragma once
 // A text as the game's boxes want it: UTF-16, broken into lines, with the code for the answers behind it. No game is needed here.
+#include <bit>
 #include <cstdint>
 
 namespace botw {
@@ -52,7 +53,8 @@ template <unsigned kSize> struct TalkText {
         s[n++] = static_cast<char16_t>(2 + count);
         s[n++] = bytes;
         for (unsigned i = 0; i < count; ++i) s[n++] = static_cast<char16_t>(first + i);
-        s[n++] = static_cast<char16_t>((count - 1) << 8);
+        const unsigned marked = 0, byB = count - 1;        // two single bytes
+        s[n++] = static_cast<char16_t>(std::endian::native == std::endian::little ? marked | byB << 8 : marked << 8 | byB);
         s[n] = 0;
         return true;
     }

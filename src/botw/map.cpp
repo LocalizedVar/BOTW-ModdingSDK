@@ -22,7 +22,7 @@ Stamped Put() {
     const uintptr_t list = Field<uintptr_t>(map, game::MapData_stamps);
     if (count <= 0 || count > 1000 || !list) return Stamped::Failed;
     for (int i = 0; i < count && !room; ++i) {
-        const uintptr_t stamp = Field<uintptr_t>(list, 8 * static_cast<uint32_t>(i));
+        const uintptr_t stamp = Field<uintptr_t>(list, sizeof(uintptr_t) * static_cast<uint32_t>(i));
         room = stamp && !(Field<uint32_t>(stamp, game::Stamp_flags) & game::Stamp_isUsed);
     }
     if (!room) return Stamped::Full;

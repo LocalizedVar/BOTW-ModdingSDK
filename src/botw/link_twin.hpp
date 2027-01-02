@@ -55,7 +55,7 @@ private:
     Matrix m_At{};
     Pose m_Pose{};
     bool m_Posed = false;
-    alignas(16) uint8_t m_Clothes[0x170] = {};             // the game's own object for it (PlayerArmors)
+    alignas(16) uint8_t m_Clothes[game::PlayerArmors_size] = {};             // the game's own object for it (PlayerArmors)
     bool m_ClothesMade = false;
 };
 

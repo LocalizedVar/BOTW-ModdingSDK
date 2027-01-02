@@ -8,10 +8,17 @@ namespace {
 
 // act::InstParamPack with one entry, "@M": where the actor starts. The game's function for adding one is a part of its callers in 1.6.0.
 struct alignas(16) StartsAt {
+#if !WIIU_BUILD
     const void* vtable = base::Slot<const uint8_t>(game::slot_InstParamPackVtable) + 0x10;
+#endif
     uintptr_t unused = 0;
     uint16_t entries = 1, used = sizeof(const char*) + 1 + sizeof(Matrix);
+#if WIIU_BUILD
+    uint8_t data[0xC0] = {};
+    const void* vtable = &base::Variable<uint8_t>(game::slot_InstParamPackVtable);                     // there it is the last one
+#else
     uint8_t data[0xEC] = {};                               // 0xC0 of them are for entries: a name, one byte for the kind, the value
+#endif
     explicit StartsAt(const Matrix& at) {
         const char* name = "@M";
         __builtin_memcpy(data, &name, sizeof(name));
@@ -19,7 +26,11 @@ struct alignas(16) StartsAt {
         __builtin_memcpy(data + sizeof(name) + 1, &at, sizeof(at));
     }
 };
+#if WIIU_BUILD
+static_assert(offsetof(StartsAt, data) == 8 && offsetof(StartsAt, vtable) == 0xC8);
+#else
 static_assert(offsetof(StartsAt, data) == 2 * sizeof(void*) + 4);
+#endif
 
 }  // namespace
 

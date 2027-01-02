@@ -68,6 +68,8 @@ void OSYieldThread();
 void OSInitMutex(Mutex* mutex);
 void OSLockMutex(Mutex* mutex);
 void OSUnlockMutex(Mutex* mutex);
+void OSFastMutex_Lock(void* mutex);
+void OSFastMutex_Unlock(void* mutex);
 void* MEMGetBaseHeapHandle(int arena);                     // for the start code, like the next one
 void* MEMAllocFromExpHeapEx(void* heap, uint32_t size, int alignment);
 int FSInit();
@@ -125,6 +127,9 @@ void GX2SetVertexShader(const gx2::VertexShader* shader);
 void GX2SetPixelShader(const gx2::PixelShader* shader);
 uint32_t GX2CalcFetchShaderSizeEx(uint32_t count, int type, int mode);
 void GX2InitFetchShaderEx(gx2::FetchShader* out, void* program, uint32_t count, const gx2::Attribute* attributes, int type, int mode);
+void GX2InitColorBufferRegs(gx2::ColorBuffer* buffer);
+void GX2ClearColor(const gx2::ColorBuffer* buffer, float r, float g, float b, float a);
+void GX2SwapScanBuffers();
 void GX2SetAttribBuffer(uint32_t index, uint32_t size, uint32_t stride, const void* at);
 void GX2DrawEx(int primitive, uint32_t count, uint32_t first, uint32_t instances);
 void GX2CalcSurfaceSizeAndAlignment(gx2::Surface* surface);

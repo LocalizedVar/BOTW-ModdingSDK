@@ -2,6 +2,7 @@
 #include <atomic>
 #include <cstring>
 #include <initializer_list>
+#include <new>
 #include "base/hook.hpp"
 #include "base/log.hpp"
 #include "base/thread.hpp"
@@ -55,6 +56,14 @@ struct Message {                                           // eui::MessageString
     Message(const char16_t* t, int32_t n) : text(t), length(n) {}
     Message(const Message& o) : text(o.text), length(o.length) {}
 };
+#if WIIU_BUILD                                             // there the pointer to the answer is the second argument
+base::Hook<void(const void*, Message*, const char*)> FindHook, FindTooHook;
+void OnFind(const void* set, Message* out, const char* label) {
+    if (const auto* ours = Find(label)) new (out) Message(ours->s, static_cast<int32_t>(ours->n));
+    else FindHook.original(set, out, label);
+}
+constexpr auto OnFindToo = OnFind;                         // there is only one
+#else
 base::Hook<Message(const void*, const char*)> FindHook, FindTooHook;
 Message OnFind(const void* set, const char* label) {
     if (const auto* ours = Find(label)) return Message(ours->s, static_cast<int32_t>(ours->n));
@@ -64,6 +73,7 @@ Message OnFindToo(const void* set, const char* label) {
     if (const auto* ours = Find(label)) return Message(ours->s, static_cast<int32_t>(ours->n));
     return FindTooHook.original(set, label);
 }
+#endif
 
 // 1.6.0 has no function that finds a text: message_copies.hpp.
 MessageCopiesOf<32 * 1024, 2, 32 * 1024> g_Copies;
@@ -111,7 +121,7 @@ uintptr_t Screen(uint32_t number) {                        // 0: not made yet
     const uintptr_t mgr = base::Variable<uintptr_t>(game::var_ScreenMgr);
     if (!mgr || Field<uint32_t>(mgr, game::ScreenMgr_count) <= number) return 0;
     const uintptr_t list = Field<uintptr_t>(mgr, game::ScreenMgr_screens);
-    return list ? Field<uintptr_t>(list, 8 * number) : 0;
+    return list ? Field<uintptr_t>(list, sizeof(uintptr_t) * number) : 0;
 }
 bool Speaking() {
     const uintptr_t s = Screen(game::kScreenDungeonMessage);
@@ -147,11 +157,20 @@ uint16_t g_WasCase[kCaseCount], g_WasNext = 0;
 uintptr_t g_Chart = 0, g_File = 0;                         // 0: not loaded
 bool g_Changed = false;
 
-uintptr_t At(unsigned event) { return Field<uintptr_t>(g_Chart, game::Flowchart_events) + game::Event_size * event; }
+// An address takes 8 bytes in such a file. Those of the Wii U are 4 long and come first, then 4 unused ones.
+uintptr_t Place(uintptr_t object, uint32_t at) { return Field<uintptr_t>(object, at); }
+uint64_t Wide(uintptr_t v) {
+#if WIIU_BUILD
+    return uint64_t{v} << 32;
+#else
+    return v;
+#endif
+}
+uintptr_t At(unsigned event) { return Place(g_Chart, game::Flowchart_events) + game::Event_size * event; }
 uint8_t TypeOf(unsigned event) { return Field<uint8_t>(At(event), game::Event_type); }           // 0: says or does something, 1: a switch
 uint16_t& NextOf(unsigned event) { return Field<uint16_t>(At(event), game::Event_next); }
 uint64_t& BoxOf(unsigned event) { return Field<uint64_t>(At(event), game::Event_params); }
-uint16_t& Case(unsigned i) { return Field<uint16_t>(Field<uintptr_t>(At(kChoice), game::Event_cases), 8 * i + 4); }
+uint16_t& Case(unsigned i) { return Field<uint16_t>(Place(At(kChoice), game::Event_cases), 8 * i + 4); }
 
 bool IsText(uintptr_t p, const char* s) {
     if (!IsAddress(p)) return false;
@@ -161,19 +180,19 @@ bool IsText(uintptr_t p, const char* s) {
 }
 int ParamNamed(uintptr_t box, const char* name) {          // -1: none
     if (!IsAddress(box) || Field<uint8_t>(box, 0) != 1) return -1;
-    const uintptr_t names = Field<uintptr_t>(box, 8);
+    const uintptr_t names = Place(box, 8);
     if (!IsAddress(names)) return -1;
     const uint32_t n = Field<uint32_t>(names, 4);
     if (n > kMostParams || n != Field<uint16_t>(box, 2)) return -1;
-    for (uint32_t i = 0; i < n; ++i) if (IsText(Field<uintptr_t>(names, 0x18 + 0x10 * i + 8), name)) return static_cast<int>(i);
+    for (uint32_t i = 0; i < n; ++i) if (IsText(Place(names, 0x18 + 0x10 * i + 8), name)) return static_cast<int>(i);
     return -1;
 }
 
 bool Expected() {                                          // is it the flow this was written for?
-    if (!g_Chart || Field<uint16_t>(g_Chart, game::Flowchart_eventCount) != kEvents || !IsAddress(Field<uintptr_t>(g_Chart, game::Flowchart_events)))
+    if (!g_Chart || Field<uint16_t>(g_Chart, game::Flowchart_eventCount) != kEvents || !IsAddress(Place(g_Chart, game::Flowchart_events)))
         return false;
     if (TypeOf(kCamera) || NextOf(kCamera) != 2 || TypeOf(kSays) || NextOf(kSays) != kChoice || TypeOf(kEnd) || NextOf(kEnd) != 0xffff) return false;
-    if (TypeOf(kChoice) != 1 || NextOf(kChoice) != kCaseCount || !IsAddress(Field<uintptr_t>(At(kChoice), game::Event_cases))) return false;
+    if (TypeOf(kChoice) != 1 || NextOf(kChoice) != kCaseCount || !IsAddress(Place(At(kChoice), game::Event_cases))) return false;
     unsigned seen = 0;                                     // they may be in any order
     for (unsigned i = 0; i < kCaseCount; ++i) for (unsigned k = 0; k < kCaseCount; ++k) if (Case(i) == kCases[k]) seen |= 1u << k;
     return seen == 15;
@@ -181,19 +200,19 @@ bool Expected() {                                          // is it the flow thi
 bool Change(bool choices) {
     const Lock lock(g_Changing);
     if (g_Changed || !Expected()) return false;
-    const uintptr_t box = BoxOf(kSays);
+    const uintptr_t box = Place(At(kSays), game::Event_params);
     const int text = ParamNamed(box, "MessageId");
     if (text < 0) return false;
     unsigned n = 0;
     for (const char* part : {kFlowTexts, ":", kLabels[kTalkLabel]}) for (; *part; ++part) g_Message.s[n++] = *part;
     g_Message.s[n] = 0;
     g_Message.length = static_cast<uint16_t>(n);
-    g_Param = {5, 0, 1, 0, 0, reinterpret_cast<uintptr_t>(&g_Message)};            // 5: a text
+    g_Param = {5, 0, 1, 0, 0, Wide(reinterpret_cast<uintptr_t>(&g_Message))};            // 5: a text
     __builtin_memcpy(g_Box, reinterpret_cast<const void*>(box), 0x10 + 8u * Field<uint16_t>(box, 2));
-    g_Box[2 + text] = reinterpret_cast<uintptr_t>(&g_Param);
-    g_WasBox = box;
+    g_Box[2 + text] = Wide(reinterpret_cast<uintptr_t>(&g_Param));
+    g_WasBox = BoxOf(kSays);
     g_WasNext = NextOf(kSays);
-    BoxOf(kSays) = reinterpret_cast<uintptr_t>(g_Box);
+    BoxOf(kSays) = Wide(reinterpret_cast<uintptr_t>(g_Box));
     if (!choices) NextOf(kSays) = kEnd;
     NextOf(kCamera) = kSays;
     for (unsigned i = 0; i < kCaseCount; ++i) { g_WasCase[i] = Case(i); Case(i) = kEnd; }
@@ -217,11 +236,11 @@ void* OnCast(void* data) {
     const Lock lock(g_Changing);
     if (file == g_File) { g_Chart = g_File = 0; g_Changed = false; }               // it went without the function below
     const uint16_t count = Field<uint16_t>(file, game::FlowFile_count);
-    const uintptr_t list = Field<uintptr_t>(file, game::FlowFile_list);
+    const uintptr_t list = Place(file, game::FlowFile_list);
     for (unsigned i = 0; IsAddress(list) && i < count && i < 16; ++i) {
-        const uintptr_t chart = Field<uintptr_t>(list, 8 * i);
+        const uintptr_t chart = Place(list, 8 * i);
         if (!IsAddress(chart) || __builtin_memcmp(reinterpret_cast<const void*>(chart), "EVFL", 4) != 0) continue;
-        if (IsText(Field<uintptr_t>(chart, game::Flowchart_name), kFlow)) { g_Chart = chart; g_File = file; g_Changed = false; }
+        if (IsText(Place(chart, game::Flowchart_name), kFlow)) { g_Chart = chart; g_File = file; g_Changed = false; }
     }
     return ready;
 }

@@ -97,7 +97,7 @@ void Tell(uintptr_t ai) {
     if (!TakeOurs(KeyOf(actor))) return;
     const Name chest = NameOf(actor);
     const uintptr_t text = Field<uintptr_t>(ai, game::TreasureBox_item);
-    const char* item = text ? Field<const char*>(text, 8) : nullptr;
+    const char* item = text ? Field<const char*>(text, game::kTextAt) : nullptr;
     const bool known = ChestOpened(chest.s);
     base::Log("chest %s opened, with %s%s", chest.s, item ? item : "?", known ? "" : ", but the game has no such flag");
     if (known) for (const auto f : g_Opened) f(chest.s, item ? item : "");

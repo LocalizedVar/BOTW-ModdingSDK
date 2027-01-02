@@ -64,8 +64,10 @@ bool Waits() {
     if (s_Shown) return true;
     s_Shown = true;
     if (const uintptr_t f = base::Variable<uintptr_t>(game::var_Framework)) {
+#if !WIIU_BUILD
         uint8_t& done = Field<uint8_t>(f, game::Framework_done);
         if (!(done & 1 << 3)) { nn::oe::FinishStartupLogo(); done |= 1 << 3; }                  // the system takes its launch picture away
+#endif
         Field<uint8_t>(f, game::Framework_showsPictures) = 1;                                   // so far pictures were drawn, but not shown
     }
     return true;
@@ -151,7 +153,7 @@ const char* MapName() {
 bool InPicture(float x, float y, float z, float& across, float& up, float& metres) {
     const uintptr_t mgr = base::Variable<uintptr_t>(game::var_CameraMgr);
     const int which = mgr ? Field<int>(mgr, game::CameraMgr_current) : -1;
-    const uintptr_t camera = which == 0 || which == 1 ? Field<uintptr_t>(mgr, game::CameraMgr_cameras + 8 * static_cast<unsigned>(which)) : 0;
+    const uintptr_t camera = which == 0 || which == 1 ? Field<uintptr_t>(mgr, game::CameraMgr_cameras + sizeof(uintptr_t) * static_cast<unsigned>(which)) : 0;
     if (!camera) return false;
     const float* v = &Field<const float>(camera, game::Camera_view);
     const float* p = &Field<const float>(mgr, game::CameraMgr_projection + game::Projection_matrix);

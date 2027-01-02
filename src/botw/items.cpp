@@ -4,12 +4,6 @@
 #include "proc.hpp"
 #include "text.hpp"
 
-namespace nn::os {
-struct MutexType;
-void LockMutex(MutexType* mutex);
-void UnlockMutex(MutexType* mutex);
-}  // namespace nn::os
-
 namespace botw {
 
 Gave GiveLink(const char* item) {
@@ -31,16 +25,17 @@ int InPouch(const char* item) {
     if (!pouch || !item) return 0;
     const uintptr_t head = pouch + game::Pouch_list;
     const uint32_t at = Field<uint32_t>(pouch, game::Pouch_nodeAt);
-    const auto mutex = reinterpret_cast<nn::os::MutexType*>(pouch + game::Pouch_lock + game::CriticalSection_mutex);
+    const uintptr_t mutex = pouch + game::Pouch_lock + game::CriticalSection_mutex;
     int count = 0;
-    nn::os::LockMutex(mutex);
+    game::Lock(mutex);
     unsigned n = 0;                                        // in case the list is ever broken
-    for (uintptr_t node = Field<uintptr_t>(head, 8); node && node != head && n < 1000; node = Field<uintptr_t>(node, 8), ++n) {
+    constexpr uint32_t kNext = sizeof(uintptr_t);          // behind the one before
+    for (uintptr_t node = Field<uintptr_t>(head, kNext); node && node != head && n < 1000; node = Field<uintptr_t>(node, kNext), ++n) {
         const uintptr_t entry = node - at;
         const char* name = Field<const char*>(entry, game::PouchItem_name);
         count += name && Field<uint8_t>(entry, game::PouchItem_there) && !strcmp(name, item);
     }
-    nn::os::UnlockMutex(mutex);
+    game::Unlock(mutex);
     return count;
 }
 

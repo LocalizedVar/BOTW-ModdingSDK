@@ -16,16 +16,16 @@ inline constexpr uint32_t Actor_hash = 0x408;              // which object of th
 inline constexpr uint32_t Actor_matrix = 0x1f8;            // 3 rows of 4 floats; the place is their last column
 inline constexpr uint32_t Actor_asList = 0x394;            // its animations; null if it has none
 inline constexpr uint32_t BaseProc_state = 0x54;           // one byte, see kStateCalc
-inline constexpr uint32_t BaseProcLinkData_id = kAbsent, BaseProcLinkData_proc = kAbsent, BaseProcLinkData_count = kAbsent;
-inline constexpr uint32_t BaseProcUnit_status = kAbsent;       // 2: the actor is there and waits to be released. 3, 5: it failed
-inline constexpr uint32_t BaseProcUnit_wrong = kAbsent;       // 1: it failed, too
+inline constexpr uint32_t BaseProcLinkData_id = 0x3c, BaseProcLinkData_proc = 0x40, BaseProcLinkData_count = 0x44;
+inline constexpr uint32_t BaseProcUnit_status = 0;       // 2: the actor is there and waits to be released. 3, 5: it failed
+inline constexpr uint32_t BaseProcUnit_wrong = 0x28;       // 1: it failed, too
 inline constexpr uint8_t kStateCalc = 1, kStateGoing = 3;  // 0 being made, 1 running, 2 asleep, 3 being deleted
 inline constexpr int kUnitReady = 2;
 inline constexpr int kParamMatrix = 7;                     // InstParamPack: the kind of a 3 x 4 matrix
-inline constexpr uint32_t ActorHeaps_heap = kAbsent;
-inline constexpr uint32_t CameraMgr_current = kAbsent, CameraMgr_cameras = kAbsent, CameraMgr_projection = kAbsent; // which of the two is drawn with, -1 none
-inline constexpr uint32_t Camera_view = kAbsent;               // 3 rows of 4 floats; it looks along -z
-inline constexpr uint32_t Projection_matrix = kAbsent;         // 4 rows of 4 floats
+inline constexpr uint32_t ActorHeaps_heap = 0x10;
+inline constexpr uint32_t CameraMgr_current = 0xd8, CameraMgr_cameras = 0xdc, CameraMgr_projection = 0x1c; // which of the two is drawn with, -1 none
+inline constexpr uint32_t Camera_view = 0;               // 3 rows of 4 floats; it looks along -z
+inline constexpr uint32_t Projection_matrix = 4;         // 4 rows of 4 floats
 
 // Drawing: sead::GameFrameworkNx, sead::GraphicsNvn, its display buffer
 inline constexpr Number Framework_commands{kAbsent};
@@ -34,75 +34,76 @@ inline constexpr uint32_t Display_size = kAbsent;              // 2 floats
 inline constexpr Number Display_index{kAbsent}, Display_textures{kAbsent}, Display_count{kAbsent};
 
 // The start
-inline constexpr Number Framework_showsPictures{kAbsent};   // one byte. 1: yes, from the next frame on; 2: no
+inline constexpr Number Framework_showsPictures{0x2b};   // one byte. 1: yes, from the next frame on; 2: no
 inline constexpr Number Framework_done{kAbsent};            // bits; bit 3: the launch picture was taken away
 inline constexpr uint32_t RootTask_state = kAbsent;          // one byte
 inline constexpr uint8_t kRootTaskLoaded = 4;              // all is loaded that the game needs before the title
 
 // The flags of a save, in the versions without functions for one by name
-inline constexpr uint32_t GdtManager_sets = kAbsent;
+inline constexpr uint32_t GdtManager_sets = 0x6fc;
 inline constexpr Number GdtManager_how{kAbsent};      // 3 bytes, yes or no: checks permissions, writes to both sets, writes once only
 inline constexpr uint32_t GdtManager_busy = kAbsent;          // counted from GdtManager_how: one byte; bit 2: flags can't be written now
 
 // A second Link (link_twin.cpp)
-inline constexpr uint32_t Actor_model = kAbsent;
-inline constexpr uint32_t Actor_flags = kAbsent;
-inline constexpr uint32_t Actor_onlyInMenu = kAbsent;        // of the flags: it only moves and shows while the inventory is open
+inline constexpr uint32_t Actor_model = 0x330;
+inline constexpr uint32_t Actor_flags = 0x364;
+inline constexpr uint32_t Actor_onlyInMenu = 0x200;        // of the flags: it only moves and shows while the inventory is open
 inline constexpr uint32_t Actor_params = 0x39c;            // its general parameters are at +0xa8 of that
-inline constexpr uint32_t Actor_scale = kAbsent;             // 3 floats
-inline constexpr uint32_t Actor_isGoing = kAbsent;           // int, 0: it isn't
-inline constexpr uint32_t Actor_opacity = kAbsent, Actor_fade = kAbsent, Actor_noFade = kAbsent, Actor_shown = kAbsent;       // 2 floats, 2 bytes
-inline constexpr Number Actor_getWeapons{kAbsent};          // this and those down to letGo: places in the table of functions
-inline constexpr Number Actor_getArmors{kAbsent};
-inline constexpr Number Actor_afterPose{kAbsent};           // may change the pose after the animation; does nothing by itself
-inline constexpr Number Actor_controlBones{kAbsent};
-inline constexpr Number CombatActor_equipWeapon{kAbsent};
-inline constexpr Number Weapon_getHolder{kAbsent};
-inline constexpr Number Weapon_letGo{kAbsent};
+inline constexpr uint32_t Actor_scale = 0x274;             // 3 floats
+inline constexpr uint32_t Actor_isGoing = 0x43c;           // int, 0: it isn't
+inline constexpr uint32_t Actor_opacity = 0x338, Actor_fade = 0x344, Actor_noFade = 0x436, Actor_shown = 0x433;       // 2 floats, 2 bytes
+inline constexpr Number Actor_getWeapons{InTable(0xe8, 0x314)};          // this and those down to letGo: places in the table of functions
+inline constexpr Number Actor_getArmors{InTable(0xe8, 0x31c)};
+inline constexpr Number Actor_afterPose{InTable(0xe8, 0x39c)};           // may change the pose after the animation; does nothing by itself
+inline constexpr Number Actor_controlBones{InTable(0xe8, 0x494)};
+inline constexpr Number CombatActor_equipWeapon{InTable(0xe8, 0x524)};
+inline constexpr Number Weapon_getHolder{InTable(0xe8, 0x4a4)};
+inline constexpr Number Weapon_letGo{InTable(0xe8, 0x574)};
 inline constexpr uint32_t Actor_tableSize = 0x700;         // more than any we copy has
-inline constexpr uint32_t ModelUnit_getBoneCount = kAbsent, ModelUnit_setBone = kAbsent, ModelUnit_getBone = kAbsent;      // in the table of a model's unit
-inline constexpr uint32_t Model_units = kAbsent;
-inline constexpr uint32_t Weapon_ownScale = kAbsent;         // 3 floats
-inline constexpr uint32_t ArmorBase_dye = kAbsent;           // int, -1 none
-inline constexpr uint32_t PlayerArmors_size = 0x170, PlayerArmors_links = kAbsent, PlayerArmors_handles = kAbsent, PlayerArmors_wearer = kAbsent;
-inline constexpr uint32_t WeaponSlots_link = kAbsent, WeaponSlots_putAway = kAbsent, WeaponSlots_stride = kAbsent;
-inline constexpr uint32_t OnUiActorMgr_link = kAbsent;        // the Link in the menu
+inline constexpr uint32_t ModelUnit_getBoneCount = InTable(0x74, 0x34), ModelUnit_setBone =
+                          InTable(0x74, 0x4c), ModelUnit_getBone = InTable(0x74, 0x64);      // in the table of a model's unit
+inline constexpr uint32_t Model_units = 0x24;
+inline constexpr uint32_t Weapon_ownScale = 0x990;         // 3 floats
+inline constexpr uint32_t ArmorBase_dye = 0x54c;           // int, -1 none
+inline constexpr uint32_t PlayerArmors_size = 0xe8, PlayerArmors_links = 0x8, PlayerArmors_handles = 0x50, PlayerArmors_wearer = 0xb0;
+inline constexpr uint32_t WeaponSlots_link = 0, WeaponSlots_putAway = 0xc, WeaponSlots_stride = 0x10;
+inline constexpr uint32_t OnUiActorMgr_link = 0x28;        // the Link in the menu
 
 // Chests
-inline constexpr uint32_t TreasureBox_actor = kAbsent, TreasureBox_item = kAbsent;       // the AI: whose, and a SafeString* with what is in it
-inline constexpr uint32_t TreasureBox_touched = kAbsent;      // one byte: Link opens it, what is in it is handed over next
-inline constexpr uint32_t TreasureBox_body = kAbsent, ChestBody_open = kAbsent;         // null or what one can bump into; one byte of that
-inline constexpr uint32_t Actor_asCtrl = kAbsent;            // plays the animations of a thing; null if it has none
+inline constexpr uint32_t TreasureBox_actor = 0, TreasureBox_item = 0x3c;       // the AI: whose, and a SafeString* with what is in it
+inline constexpr uint32_t TreasureBox_touched = 0x60;      // one byte: Link opens it, what is in it is handed over next
+inline constexpr uint32_t TreasureBox_body = 0x7c, ChestBody_open = 0x20;         // null or what one can bump into; one byte of that
+inline constexpr uint32_t Actor_asCtrl = 0x3d0;            // plays the animations of a thing; null if it has none
 inline constexpr uint32_t Actor_mapObject = 0x4fc, MapObject_flag = kAbsent;         // null if it isn't from the map; the handle of its flag, -1 none
 
 // Actors, enemies and fights
 inline constexpr uint32_t ActorSystem_list = 0xcc, ActorSystem_nodeAt = 0xd8;   // a sead list of all that are awake; where in an actor its node is
-inline constexpr uint32_t Weapon_power = kAbsent;            // act::WeaponModifierInfo: u32 which (bit 0: attack), u32 how much
+inline constexpr uint32_t Weapon_power = 0xae0;            // act::WeaponModifierInfo: u32 which (bit 0: attack), u32 how much
 inline constexpr uint32_t Ai_actor = 0x0;                  // of any AI
-inline constexpr uint32_t ASList_targets = kAbsent, ASList_target = kAbsent;            // a count and an array
-inline constexpr uint32_t ASTarget_slots = kAbsent, ASTarget_slot = kAbsent;            // likewise
-inline constexpr uint32_t ASSlot_name = kAbsent, ASSlot_plays = kAbsent; // where the animation's name is, a SafeString 8 further on; null: none plays
-inline constexpr uint32_t BaseProc_flags = kAbsent, Actor_isLeaving = kAbsent;         // bit 0: to be deleted; one byte
-inline constexpr Number Player_spin{kAbsent};                   // one byte; bit 7: a spin attack
+inline constexpr uint32_t ASList_targets = 0x94, ASList_target = 0x98;            // a count and an array
+inline constexpr uint32_t ASTarget_slots = 0x18, ASTarget_slot = 0x1c;            // likewise
+inline constexpr uint32_t ASSlot_name = 0, ASSlot_plays = 0xc; // where the animation's name is, a SafeString 8 further on; null: none plays
+inline constexpr uint32_t BaseProc_flags = 0x64, Actor_isLeaving = 0x42f;         // bit 0: to be deleted; one byte
+inline constexpr Number Player_spin{0x8e6};                   // one byte; bit 7: a spin attack
 // act::InfoData, the table of all actors: how many, their names' CRC-32 in order, the file, and where in it each one's values are
 inline constexpr uint32_t InfoData_count = 0x44, InfoData_hashes = 0x20, InfoData_file = 0x24, InfoData_places = 0x28;
 // ui::PauseMenuDataMgr: a sead list of what Link has. PouchItem_there: one byte, whether it is in the inventory
 inline constexpr uint32_t Pouch_lock = 0x10, Pouch_list = 0x4c, Pouch_nodeAt = 0x58, PouchItem_there = 0x15, PouchItem_name = 0x18;
-inline constexpr uint32_t CriticalSection_mutex = kAbsent;    // sead::CriticalSection: its nn::os::MutexType
-inline constexpr Number Player_flurryAsked{kAbsent};    // one byte
+inline constexpr uint32_t CriticalSection_mutex = 0x10;    // sead::CriticalSection: its nn::os::MutexType
+inline constexpr Number Player_flurryAsked{0xdc8};    // one byte
 inline constexpr uint32_t Params_objects = 0x78, ParamObjects_count = 0x240, ParamObjects_list = 0x244;
-inline constexpr uint32_t ParamWeapon = kAbsent, ParamWeapon_linkScale = kAbsent;
+inline constexpr uint32_t ParamWeapon = 9, ParamWeapon_linkScale = 0x2c;
 // places in the table of functions
-inline constexpr uint32_t Actor_getLife = InTable(0xe8, 0x2bc), Actor_kill = kAbsent;
-inline constexpr Number Actor_getDamageMgr{kAbsent};
-inline constexpr Number Player_isAttackActive{kAbsent}, Player_isGuard{kAbsent};
-inline constexpr uint32_t DamageMgr_addDamage = kAbsent;
+inline constexpr uint32_t Actor_getLife = InTable(0xe8, 0x2bc), Actor_kill = InTable(0xe8, 0x1b4);
+inline constexpr Number Actor_getDamageMgr{InTable(0xe8, 0x3fc)};
+inline constexpr Number Player_isAttackActive{InTable(0xe8, 0x464)}, Player_isGuard{InTable(0xe8, 0x534)};
+inline constexpr uint32_t DamageMgr_addDamage = InTable(0x1c, 0x17c);
 // Whether Mipha's Grace, or a fairy he carries, brings him back.
-inline constexpr Number Player_hasGrace{kAbsent}, Player_hasFairy{kAbsent};
+inline constexpr Number Player_hasGrace{InTable(0xe8, 0xa74)}, Player_hasFairy{InTable(0xe8, 0xb4c)};
 
 // gdt::TriggerParam: how many yes-or-no flags and whole numbers there are, and where, each list in the order of their hashes. Flag_: in its table
 inline constexpr uint32_t TriggerParam_bools = 0x4, TriggerParam_boolList = 0xc, TriggerParam_numbers = 0x10, TriggerParam_numberList = 0x18;
-inline constexpr uint32_t Flag_getHash = kAbsent, Flag_getValue = kAbsent;
+inline constexpr uint32_t Flag_getHash = 0x14, Flag_getValue = 0x8c;
 
 // Cutscenes and what people say
 inline constexpr uint32_t EventPlayer_event = 0x0, EventPlayer_skipState = 0x8;  // 0: can't be skipped, 1 and 4: can be, 2: the game asks, 3: skipped
@@ -112,42 +113,42 @@ inline constexpr uint8_t kFlushAll = 2;
 inline constexpr Number MessageDialog_choices{0x1c0}, MessageDialog_state{0x1e8};
 inline constexpr uint32_t DialogChoices_count = 0x41;      // one byte of what MessageDialog_choices leads to
 inline constexpr uint32_t kDialogWaits = 2;                // of the states: the page is there, and A goes on
-inline constexpr uint32_t DialogResult_answer = kAbsent;      // which choice was taken in the last box that closed, -1: none
+inline constexpr uint32_t DialogResult_answer = 0x6c;      // which choice was taken in the last box that closed, -1: none
 // evt::Manager. _running: a byte, not for all kinds of events. _state, bit 8: the last one didn't start.
 // EventMetadata_part: of 1.6.0, an object of its own to be deleted
 inline constexpr uint32_t EventMgr_running = 0x174b4, EventMetadata_part = kAbsent;
 inline constexpr Number EventMgr_state{kAbsent};
 // eui::ScreenMgr, and the number of the screen with what a monk says
-inline constexpr uint32_t ScreenMgr_count = kAbsent, ScreenMgr_screens = kAbsent;
-inline constexpr Number kScreenDungeonMessage{kAbsent};
-inline constexpr Number DungeonMessage_state{kAbsent};
+inline constexpr uint32_t ScreenMgr_count = 0x14, ScreenMgr_screens = 0x18;
+inline constexpr Number kScreenDungeonMessage{0x26};
+inline constexpr Number DungeonMessage_state{0x1c0};
 inline constexpr uint32_t kDungeonMessageSilent = 3;
 
 // An event flow file (BFEVFL) that is ready for use: all places in it are addresses
-inline constexpr uint32_t FlowFile_count = kAbsent, FlowFile_list = kAbsent;
-inline constexpr uint32_t Flowchart_eventCount = kAbsent, Flowchart_name = kAbsent, Flowchart_events = kAbsent;
-inline constexpr uint32_t Event_size = kAbsent, Event_type = kAbsent, Event_next = kAbsent, Event_params = kAbsent,
-                          Event_cases = kAbsent;           // _next: of a switch how many
+inline constexpr uint32_t FlowFile_count = 0x20, FlowFile_list = 0x28;
+inline constexpr uint32_t Flowchart_eventCount = 0x16, Flowchart_name = 0x20, Flowchart_events = 0x30;
+inline constexpr uint32_t Event_size = 0x28, Event_type = 0x8, Event_next = 0xa, Event_params = 0x10,
+                          Event_cases = 0x18;           // _next: of a switch how many
 
 // Link's own numbers, the clock, the map, sounds
-inline constexpr Number Player_gliding{kAbsent};               // act::PlayerBase, what isParagliderOut() reads: one byte
+inline constexpr Number Player_gliding{0x8de};               // act::PlayerBase, what isParagliderOut() reads: one byte
 inline constexpr uint8_t kGliding = 0x80;
 inline constexpr uint32_t PlayerInfo_maxLife = 0x64;       // float, in quarters of a heart
 // world::TimeMgr: the time of day, 360 to a day; and the next one, which it takes over by itself, less than 0: none
-inline constexpr uint32_t TimeMgr_time = kAbsent;
-inline constexpr Number TimeMgr_next{kAbsent};
-inline constexpr Number TimeMgr_isFree{kAbsent};              // one byte. 0: the story lets it get no later than 11 o'clock yet
-inline constexpr Number TimeMgr_runs{kAbsent};                // one byte. 0: it stands still, as in a talk or a cutscene
+inline constexpr uint32_t TimeMgr_time = 0x98;
+inline constexpr Number TimeMgr_next{0xa0};
+inline constexpr Number TimeMgr_isFree{0x12e};              // one byte. 0: the story lets it get no later than 11 o'clock yet
+inline constexpr Number TimeMgr_runs{0x12f};                // one byte. 0: it stands still, as in a talk or a cutscene
 // world::Manager: the climate Link is in; a weather asked for instead of the usual one, for how many frames, and one byte: a cutscene has asked for it
-inline constexpr uint32_t WorldMgr_climate = kAbsent, WorldMgr_askedFrames = kAbsent;
-inline constexpr Number WorldMgr_asked{kAbsent}, WorldMgr_askedByScene{kAbsent};
-inline constexpr uint32_t WorldMgr_parts = kAbsent, WorldMgr_weather = kAbsent;      // its parts, an array of pointers; world::WeatherMgr is one of them
-inline constexpr uint32_t WeatherMgr_now = kAbsent;           // one byte
+inline constexpr uint32_t WorldMgr_climate = 0x5f8, WorldMgr_askedFrames = 0x60c;
+inline constexpr Number WorldMgr_asked{0x649}, WorldMgr_askedByScene{0x64e};
+inline constexpr uint32_t WorldMgr_parts = 0x464, WorldMgr_weather = 3 * 4;      // its parts, an array of pointers; world::WeatherMgr is one of them
+inline constexpr uint32_t WeatherMgr_now = 0x18;           // one byte
 // ui::MapAppDataMgr: one byte, whether the map is there; the stamps, a count and an array; the next free one or null
-inline constexpr uint32_t MapData_ready = kAbsent;
-inline constexpr Number MapData_stampCount{kAbsent}, MapData_stamps{kAbsent};
-inline constexpr Number MapData_freeStamp{kAbsent};
-inline constexpr uint32_t Stamp_flags = kAbsent, Stamp_isUsed = kAbsent;
-inline constexpr uint32_t UiSoundMgr_player = kAbsent, SoundPlayer_user = kAbsent;
+inline constexpr uint32_t MapData_ready = 0x14;
+inline constexpr Number MapData_stampCount{0x468}, MapData_stamps{0x470};
+inline constexpr Number MapData_freeStamp{0x48c};
+inline constexpr uint32_t Stamp_flags = 0x2c, Stamp_isUsed = 0x10;
+inline constexpr uint32_t UiSoundMgr_player = 0x20, SoundPlayer_user = kAbsent;
 
 }  // namespace game

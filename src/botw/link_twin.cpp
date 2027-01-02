@@ -139,7 +139,7 @@ struct TwinHooks {
         // As the game itself does it for Link. It takes the first entry if there are too few.
         const uintptr_t all = Field<uintptr_t>(Field<uintptr_t>(weapon, game::Actor_params), game::Params_objects);
         const uint32_t which = Field<uint32_t>(all, game::ParamObjects_count) > game::ParamWeapon ? game::ParamWeapon : 0;
-        const uintptr_t general = Field<uintptr_t>(Field<uintptr_t>(all, game::ParamObjects_list), which * 8);
+        const uintptr_t general = Field<uintptr_t>(Field<uintptr_t>(all, game::ParamObjects_list), which * sizeof(uintptr_t));
         const float k = Field<float>(general, game::ParamWeapon_linkScale);
         for (uint32_t i = 0; i < 12; i += 4) Field<float>(weapon, game::Actor_scale + i) = Field<float>(weapon, game::Weapon_ownScale + i) * k;
     }
@@ -160,18 +160,24 @@ struct TwinHooks {
     }
 
     static void GiveTable(uintptr_t actor) {
-        alignas(16) static uintptr_t s_Table[(0x10 + game::Actor_tableSize) / 8];      // the two words before a table belong to it, too
+#if WIIU_BUILD
+        constexpr uint32_t kAt = uint32_t{game::Actor_getArmors} >> 16, kBefore = 0;     // where an actor keeps its table's address
+#else
+        constexpr uint32_t kAt = 0, kBefore = 0x10;        // the two words before a table belong to it, too
+#endif
+        constexpr size_t kWord = sizeof(uintptr_t);
+        alignas(16) static uintptr_t s_Table[(kBefore + game::Actor_tableSize) / kWord];
         static bool s_Made = false;
         if (!s_Made) {
             s_Made = true;
-            const uintptr_t theirs = Field<uintptr_t>(actor, 0) - 0x10;
-            for (unsigned i = 0; i < sizeof(s_Table) / 8; ++i) s_Table[i] = Field<uintptr_t>(theirs, i * 8);
-            const auto put = [](uint32_t at, auto* f) { s_Table[(0x10 + at) / 8] = reinterpret_cast<uintptr_t>(f); };
+            const uintptr_t theirs = Field<uintptr_t>(actor, kAt) - kBefore;
+            for (unsigned i = 0; i < sizeof(s_Table) / kWord; ++i) s_Table[i] = Field<uintptr_t>(theirs, i * kWord);
+            const auto put = [](uint32_t at, auto* f) { s_Table[(kBefore + (at & 0xffff)) / kWord] = reinterpret_cast<uintptr_t>(f); };
             put(game::Actor_getArmors, GetClothes);
             put(game::Actor_afterPose, AfterPose);
             put(game::Actor_controlBones, ControlBones);
         }
-        Field<uintptr_t>(actor, 0) = reinterpret_cast<uintptr_t>(s_Table) + 0x10;
+        Field<uintptr_t>(actor, kAt) = reinterpret_cast<uintptr_t>(s_Table) + kBefore;
     }
 };
 

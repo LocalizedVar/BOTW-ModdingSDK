@@ -21,11 +21,13 @@ void Taken(uintptr_t actor) {
     Tell(actor);
     TakenHook.original(actor);
 }
+#if !WIIU_BUILD                                            // there this one calls the first: it would be told twice
 base::Hook<void(uintptr_t, int)> KilledHook;
 void Killed(uintptr_t actor, int type) {
     Tell(actor);
     KilledHook.original(actor, type);
 }
+#endif
 void TakenHere(base::Registers& r) { Tell(r.x(static_cast<unsigned>(r.which))); }     // which: the register with the actor
 
 base::Hook<void(uintptr_t, uintptr_t, bool)> DropsHook;
@@ -82,7 +84,7 @@ const char* AnimationOf(uintptr_t actor) {
     const uintptr_t slot = Field<uintptr_t>(target, game::ASTarget_slot);
     if (!slot || !Field<uintptr_t>(slot, game::ASSlot_plays)) return "";
     const uintptr_t name = Field<uintptr_t>(slot, game::ASSlot_name);
-    const char* s = name ? Field<const char*>(name + 8, 8) : nullptr;
+    const char* s = name ? Field<const char*>(name + sizeof(uintptr_t), game::kTextAt) : nullptr;
     return s ? s : "";
 }
 
@@ -117,7 +119,7 @@ bool HurtLink(int quarters, bool falls) {
     const uintptr_t damage = link ? Method<uintptr_t(uintptr_t)>(link, game::Actor_getDamageMgr)(link) : 0;
     if (!damage) return false;
     constexpr int kFlinches = 5, kFalls = 9;
-    const auto add = Method<bool(uintptr_t, int64_t, int, int, int, int, int, int)>(damage, game::DamageMgr_addDamage);
+    const auto add = Method<bool(uintptr_t, uintptr_t, int, int, int, int, int, int)>(damage, game::DamageMgr_addDamage);
     add(damage, 0, quarters, 0, 0, 1, falls ? kFalls : kFlinches, 0);
     return true;
 }
@@ -141,7 +143,9 @@ int ItemValue(const char* actor, const char* what, int otherwise) {
 
 void OnGone(void (*gone)(uintptr_t)) {
     g_Gone.Add(gone);
+#if !WIIU_BUILD
     KilledHook.Set(game::Actor_deleteKilled, Killed);
+#endif
     if (TakenHook.Set(game::Actor_emitTakenAndGone, Taken)) return;
     base::WatchPlace(game::place_taken1, TakenHere, 19);
     base::WatchPlace(game::place_taken2, TakenHere, 20);
