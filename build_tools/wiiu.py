@@ -47,8 +47,34 @@ def run(args):
     return subprocess.run([zig(), *args], capture_output=True, text=True, env=environment())
 
 
-def compile_command(path):
-    return [zig(), 'c++', *MACHINE, *(CODE if not path.endswith('.S') else [])]
+def compile_file(path, flags, obj):
+    """Compiles a file to `obj`. Without what Cemu gets wrong.
+
+    Cemu 2.6 translates the instruction that ends every atomic change, stwcx. rS, rA, rB, so that rA is another one afterwards: rA + rB. All that
+    the function then reads and writes through rA goes astray, and only once Cemu has translated it, some calls later. With 0 as rA all is well.
+    """
+    command = [zig(), 'c++', *MACHINE, *(CODE if not path.endswith('.S') else []), *flags]
+    r = run([*command[1:], '-c', path, '-o', obj])
+    if r.returncode or path.endswith('.S'):
+        return r
+    with open(obj, 'rb') as f:
+        code = f.read()
+    if not any(goes_wrong(w) for w, in struct.iter_unpack('>I', code[:len(code) & ~3])):
+        return r
+    text = obj + '.s'
+    again = run([*command[1:], '-S', path, '-o', text])
+    if again.returncode:
+        return again
+    with open(text, encoding='utf-8') as f:
+        lines = f.read()
+    with open(text, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(re.sub(r'(?m)^\s*stwcx\.\s+r?(\d+),\s*r?([1-9]\d*),\s*r?(\d+)', r'\tadd \3, \2, \3\n\tstwcx. \1, 0, \3\n\tsubf \3, \2, \3', lines))
+    again = run(['cc', *MACHINE, '-c', text, '-o', obj])
+    return again if again.returncode else r
+
+
+def goes_wrong(word):
+    return word & 0xFC0007FF == 0x7C00012D and word >> 16 & 31 != 0
 
 
 def system_functions():
@@ -259,6 +285,8 @@ def patch(elf, imports):
         if s[1] != 8:                                  # those without content are the variables
             assert s[3] + s[5] <= len(image), 'something with content is among the variables'
             image[s[3]:s[3] + s[5]] = elf.content(s)
+        if s[2] & 4:
+            assert not any(goes_wrong(w) for w, in struct.iter_unpack('>I', elf.content(s)[:s[5] & ~3])), 'an atomic change that Cemu gets wrong'
     variables = max([s[3] + s[5] - VARIABLES for s in loaded if s[3] >= VARIABLES] + [4])
     variables = (variables + 0xFFF) & ~0xFFF
     table = []

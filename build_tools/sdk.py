@@ -131,13 +131,13 @@ def make(out, name, mods, target, versions, together=False):
             f.write('#include "game/version.hpp"\n' + ''.join(f'void ModMain_{m.name}();\n' for m in mods) + 'void ModMain() {\n' + ''.join(starts) + '}\n')
         jobs.append((None, path, [*names, *ours]))
 
-    environment = wiiu.environment() if target == 'wiiu' else None
-
     def compile_one(job):
         i, (owner, path, flags) = job
         obj = os.path.join(out, 'obj', f'{i}_{os.path.basename(path)}.o')
-        compiler = wiiu.compile_command(path) if target == 'wiiu' else [GCC, *MACHINE, *([] if path.endswith('.S') else CODE)]
-        r = subprocess.run([*compiler, *flags, '-c', path, '-o', obj], capture_output=True, text=True, env=environment)
+        if target == 'wiiu':
+            r = wiiu.compile_file(path, flags, obj)
+        else:
+            r = subprocess.run([GCC, *MACHINE, *([] if path.endswith('.S') else CODE), *flags, '-c', path, '-o', obj], capture_output=True, text=True)
         return r.returncode, r.stderr, obj
 
     with ThreadPoolExecutor(os.cpu_count()) as ex:
